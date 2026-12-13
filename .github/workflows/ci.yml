@@ -1,0 +1,35 @@
+name: Tandem CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+jobs:
+  lint-test-build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build shared package
+        run: npm run build --workspace=@tandem/shared
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Run API & Web tests
+        run: npm test
+
+      - name: Build all packages
+        run: npm run build

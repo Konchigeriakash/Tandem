@@ -1,0 +1,227 @@
+I'm going with the real-time collaborative project management tool (a mini Linear/Trello), since it was my top pick. Tell me if you'd rather plan one of the other niches. I'm calling it **FlowBoard** as a placeholder name.
+
+## 1. What you're building
+
+A multi-tenant workspace app where teams manage projects on live Kanban boards. Changes sync instantly across users, access is role-based, and every action is recorded in an activity log.
+
+**Cut line:** Phases 1 to 4 below already make a strong resume project. Phases 5 and 6 turn it into an excellent one.
+
+## 2. Tech stack
+
+| Layer | Choice | Why |
+|---|---|---|
+| Frontend | React + Vite + TypeScript, React Router, TanStack Query, Zustand, React Hook Form + Zod, Tailwind (+ shadcn/ui) | Query handles server state, Zustand only holds UI state (modals, filters) |
+| Drag and drop | **dnd-kit** | `react-beautiful-dnd` is deprecated, and dnd-kit has keyboard accessibility |
+| Backend | Node (current LTS), Express, Mongoose, Zod, Socket.io | Zod gives the same validation on the API and the client |
+| Auth | JWT access token + rotating refresh token, argon2 or bcrypt | Details in section 5 |
+| Ops | pino logger, helmet, express-rate-limit, Docker Compose, GitHub Actions | Production signals |
+| Testing | Vitest or Jest, Supertest, mongodb-memory-server, socket.io-client, Playwright | Section 8 |
+| Hosting | MongoDB Atlas, API on Render/Railway/Fly, web on Vercel, Cloudinary or S3 for files | Check current free-tier limits |
+
+TypeScript is optional, but it's the stronger signal. A monorepo with a `packages/shared` folder for Zod schemas and types is a nice touch.
+
+## 3. Folder structure
+
+```
+flowboard/
+├─ apps/
+│  ├─ api/src/
+│  │  ├─ config/         # env validation (zod), db, logger
+│  │  ├─ modules/
+│  │  │  ├─ auth/ workspaces/ projects/ tasks/
+│  │  │  └─ comments/ notifications/ activity/
+│  │  │     (each: routes, controller, service, model, schema)
+│  │  ├─ middleware/     # authenticate, requireRole, validate, rateLimit, errorHandler
+│  │  ├─ realtime/       # socket server, auth, rooms, emitters
+│  │  ├─ utils/          # AppError, asyncHandler, ordering
+│  │  └─ server.ts
+│  └─ web/src/
+│     ├─ app/            # router, providers, queryClient
+│     ├─ features/       # auth, board, task-drawer, workspace, notifications, dashboard
+│     ├─ lib/            # api client (axios + refresh interceptor), socket client
+│     └─ components/ui/
+├─ packages/shared/      # zod schemas, types, role constants
+├─ docker-compose.yml
+└─ .github/workflows/ci.yml
+```
+
+Keep the layering strict: route → controller (HTTP only) → service (business logic) → model. Services are easy to test, and they're where socket events and activity logs get emitted.
+
+## 4. Data model
+
+| Collection | Key fields | Indexes |
+|---|---|---|
+| `users` | name, email, passwordHash, avatarUrl | unique email |
+| `workspaces` | name, slug, ownerId | unique slug |
+| `memberships` | workspaceId, userId, role | unique (workspaceId, userId); (userId) |
+| `invites` | workspaceId, email, role, tokenHash, expiresAt, status | tokenHash; TTL on expiresAt |
+| `projects` | workspaceId, name, key ("WEB"), taskCounter, archived | (workspaceId) |
+| `columns` | projectId, name, position, category (todo / in_progress / done) | (projectId, position) |
+| `tasks` | projectId, columnId, number, title, description, assigneeIds[], reporterId, priority, labels[], dueDate, position (string), version, completedAt, checklist[] (embedded), attachments[] (embedded metadata) | (projectId, columnId, position); (projectId, assigneeIds); text index on title and description |
+| `comments` | taskId, authorId, body, mentions[], editedAt | (taskId, createdAt) |
+| `activities` | projectId, taskId, actorId, type, meta (before/after), createdAt | (projectId, createdAt desc) |
+| `notifications` | userId, type, refs, readAt | (userId, readAt, createdAt desc) |
+| `refreshTokens` | userId, familyId, tokenHash, revokedAt, expiresAt | TTL on expiresAt |
+
+Design notes:
+- **Memberships are a separate collection** rather than an embedded array. That makes "my workspaces" and per-user permission checks fast.
+- **Human-readable task IDs** like `WEB-12` come from an atomic `findOneAndUpdate` with `$inc` on `project.taskCounter`.
+- **Embed what's owned and small** (checklist, attachment metadata). **Reference what grows unbounded** (comments, activity). Be ready to explain this rule in interviews.
+- **Columns have a `category`**, so "completed" is defined by category and not by a column named "Done". `completedAt` is set when a task enters a done-category column. The dashboard depends on this.
+
+**Permissions**
+
+| Action | Owner | Admin | Member | Viewer |
+|---|---|---|---|---|
+| Delete workspace | ✓ | | | |
+| Invite/remove members, change roles | ✓ | ✓ | | |
+| Create/delete projects and columns | ✓ | ✓ | | |
+| Create/edit/move tasks, comment | ✓ | ✓ | ✓ | |
+| View | ✓ | ✓ | ✓ | ✓ |
+
+## 5. Core engineering design
+
+These are the parts interviewers will probe, so build them deliberately.
+
+**Ordering with fractional indexing**
+- Each task has a string `position` generated with the `fractional-indexing` library (`generateKeyBetween(prev, next)`).
+- Moving a card writes **one document**, with no renumbering of siblings. Concurrent moves of different cards never conflict.
+- The client sends `{ toColumnId, beforeTaskId, afterTaskId }`. The **server computes the position from the current neighbors**, so a buggy client can't corrupt the order. Sort by `(position, _id)` as a tiebreaker.
+
+**Concurrency**
+- Edits to title and description carry a `version`. The update is `findOneAndUpdate({ _id, version }, { ...changes, $inc: { version: 1 } })`. A null result means someone else edited first, so return **409** with the latest document. The UI then says "Updated by Priya, review changes".
+- For moves, last-write-wins is acceptable. Write that decision down.
+
+**Real-time (Socket.io)**
+- **Writes go through REST, pushes go through sockets.** There's one validated write path, which is easier to test. After the DB write succeeds, the service emits to the room.
+- **Handshake auth:** `io.use()` verifies the JWT from `socket.handshake.auth`. Use a callback for `auth` so reconnects pick up the refreshed token.
+- **Rooms:** `project:{id}` and `user:{id}`. On `project:join`, the server **re-checks membership**. Never trust a client-supplied room name.
+- **Events:** `task:created|updated|moved|deleted`, `column:*`, `comment:added`, `presence:update`, `notification:new`.
+- **Origin dedup:** include `actorId` and a `clientMutationId` in events, so the originating tab doesn't double-apply its own change.
+- **Reconnect safety:** after a reconnect, re-join rooms and invalidate the board query, which covers any missed events. Mention sequence numbers or a `since` cursor as the "next step".
+- **Presence and typing:** an in-memory map of who's viewing each project, shown as avatars. In an interview, say you'd move it to Redis in a multi-instance setup.
+- **Scaling answer:** `@socket.io/redis-adapter` plus sticky sessions. Implement it only if you have time, but know it.
+
+**Frontend data flow**
+- The TanStack Query cache is the single source of truth. Socket handlers patch it with `setQueryData`.
+- **Optimistic drag:** `onMutate` snapshots the cache and applies the move, `onError` rolls back and shows a toast, and `onSettled` reconciles.
+- The board endpoint returns columns plus lightweight cards. Full description, comments, and activity load when the task drawer opens.
+
+**Authentication**
+- Access token: about 15 minutes, held **in memory**.
+- Refresh token: **httpOnly, Secure, SameSite cookie**, stored hashed in the DB, **rotated on every use**, with a `familyId`. If an already-used token is presented again, revoke the whole family. That's reuse detection, and it's a great interview talking point.
+- **Deployment gotcha:** if the frontend and API are on different domains, cross-site cookies get blocked. Put both under one parent domain, or proxy `/api` through the frontend host.
+
+**Authorization**
+- One `requireRole(minRole)` middleware resolves the workspace from the resource and loads the membership.
+- **Always scope queries by workspace membership**, or you get IDOR bugs, where a user fetches another workspace's task by guessing an ID. Write a test for this.
+
+## 6. API surface
+
+```
+POST   /auth/register | /auth/login | /auth/refresh | /auth/logout
+GET    /me
+POST   /workspaces                      GET /workspaces
+POST   /workspaces/:id/invites          POST /invites/:token/accept
+PATCH  /workspaces/:id/members/:userId  (role)  | DELETE (remove)
+POST   /workspaces/:id/projects         GET /projects/:id/board
+POST   /projects/:id/columns            PATCH /columns/:id  | /columns/:id/move
+POST   /projects/:id/tasks              GET /tasks?projectId=&assignee=&label=&priority=&due=&q=&cursor=
+GET    /tasks/:id                       PATCH /tasks/:id (with version)
+PATCH  /tasks/:id/move                  DELETE /tasks/:id
+POST   /tasks/:id/comments              GET /tasks/:id/comments?cursor=
+GET    /projects/:id/activity?cursor=
+GET    /notifications                   POST /notifications/read
+GET    /projects/:id/stats              (dashboard aggregations)
+```
+
+Use cursor-based pagination for comments, activity, and task lists. Version the API under `/api/v1`.
+
+## 7. Phased roadmap
+
+About 6 weeks at 10 to 15 hours a week. Adjust to your pace.
+
+**Phase 0: Foundation (2-3 days)**
+- Monorepo, ESLint, Prettier, env validation, pino, error-handling middleware with an `AppError` class.
+- Docker Compose with Mongo, plus a GitHub Actions workflow that runs lint, test, and build.
+- *Done when:* `docker compose up` runs everything and CI is green.
+
+**Phase 1: Auth, workspaces, RBAC (Week 1)**
+- Register, login, refresh rotation with reuse detection, logout.
+- Workspaces, memberships, email-token invites, `requireRole`.
+- UI: auth pages, protected routes, axios refresh interceptor, workspace switcher.
+- *Done when:* a viewer gets 403 on write routes, and reusing an old refresh token kills the session family.
+
+**Phase 2: Projects and Kanban (Week 2)**
+- Projects, columns, tasks CRUD, atomic task numbering, fractional ordering.
+- Board UI with dnd-kit, optimistic moves with rollback, task detail drawer.
+- *Done when:* you can drag cards between columns and reload with the order preserved.
+
+**Phase 3: Real-time (Week 3)**
+- Socket auth, rooms, emit-from-service, cache patching, origin dedup, presence avatars, reconnect resync.
+- *Done when:* two browsers see each other's moves in under a second, and a drop-and-reconnect test recovers state.
+
+**Phase 4: Collaboration (Week 4)**
+- Markdown comments with @mentions (server validates mentioned users are workspace members).
+- Notifications (mention, assignment) pushed live to `user:{id}`, plus a notification bell.
+- Activity log written inside services, plus an activity feed in the drawer.
+- Attachments through direct upload to Cloudinary or S3, storing only metadata, with type and size limits.
+- *Done when:* mentioning someone makes their bell light up live.
+
+**Phase 5: Power features (Week 5)**
+- Filters (assignee, label, priority, due date) and text search.
+- Labels, due dates, checklists, and a due-soon notifier with `node-cron`.
+- **Dashboard using MongoDB aggregation pipelines:** tasks by status (`$group`), overdue count, completed per day over 14 days, workload per assignee (`$unwind` + `$group`). This shows real MongoDB skill beyond CRUD.
+- *Done when:* the dashboard renders from `/stats` and the queries use your indexes (check with `explain()`).
+
+**Phase 6: Hardening and polish (Week 6)**
+- Test suite, rate limits, security headers, loading and empty states, error boundaries, dark mode, keyboard shortcuts (Cmd+K palette is a crowd-pleaser).
+- Deploy, seed script with a demo workspace, README, demo video.
+- *Done when:* a stranger can open the live link, log in with the demo account, and understand it in 60 seconds.
+
+## 8. Testing strategy
+
+Prioritize tests where bugs hurt most:
+- **API integration** (Supertest + mongodb-memory-server): auth flows, refresh reuse detection, RBAC matrix, **cross-workspace access attempts**, version conflicts returning 409, ordering logic.
+- **Realtime:** a socket.io-client test where client A moves a task and client B receives the event, and a non-member is refused on join.
+- **One Playwright test with two browser contexts** verifying live sync end to end. It also makes a great demo GIF.
+- **Frontend:** a few React Testing Library tests for the board's optimistic-update and rollback logic.
+
+## 9. Security checklist
+
+- Zod validation on every route (this also blocks NoSQL operator injection like `{ "$gt": "" }` in login bodies)
+- helmet, a CORS allowlist, and strict rate limits on `/auth/*`
+- Hashed passwords and hashed refresh and invite tokens
+- Sanitized markdown rendering (`react-markdown` without raw HTML, or `rehype-sanitize`)
+- Upload type, size, and count limits
+- Roles checked on the server every time, never inferred from the client
+- Secrets only in env vars, with a documented `.env.example`
+
+## 10. Portfolio package
+
+- **README** with a one-line pitch, a GIF of two windows syncing, a Mermaid architecture diagram, feature list, live link, demo credentials, and a "run locally in one command" section.
+- **`docs/decisions.md`**: short architecture decision records covering why fractional indexing, why REST for writes and sockets for pushes, why refresh rotation, and why Mongo for this domain.
+- **Metrics you can honestly claim:** measure p95 API latency, event propagation time, and test coverage, then put real numbers on the resume.
+
+**Resume bullets** (fill in `[X]` from your own measurements):
+- Built a real-time collaborative project management platform (MERN + Socket.io + TypeScript) with role-based workspaces, drag-and-drop Kanban boards, and live multi-user sync, with updates propagating in under `[X]` ms.
+- Designed fractional-indexing ordering and version-based optimistic concurrency, so card moves are single-document writes and conflicting edits are detected and resolved.
+- Implemented JWT auth with rotating refresh tokens and reuse detection, RBAC middleware, and MongoDB aggregation pipelines for a project analytics dashboard; covered by `[X]`% test coverage and CI/CD.
+
+## 11. Interview questions to prepare for
+
+- **"Why Mongo and not Postgres for this?"** Prepare an honest answer. Flexible per-project fields, embedded checklists, append-only activity logs, and aggregation pipelines fit well. Also acknowledge the tradeoff: the core data is relational, so you use references and avoid heavy `$lookup`.
+- **"Two users move the same card at once?"** Last-write-wins for moves, with server-computed positions. Version checks for content edits.
+- **"How would you scale the sockets?"** Redis adapter, sticky sessions, and presence in Redis.
+- **"What happens if the socket drops?"** Rejoin the rooms and refetch.
+- **"Why rotate refresh tokens?"** Limits the blast radius of theft and enables reuse detection.
+- **"How do you prevent a user from reading another workspace's tasks?"** Membership-scoped queries plus tests.
+
+## 12. Stretch ideas (pick one or two)
+
+- **Custom fields per project**, which leans on Mongo's flexible schema
+- Undo for moves, a calendar view, and WIP limits per column
+- Email notifications through BullMQ + Redis
+- Webhooks for external integrations
+- **AI subtask generator:** a feature-flagged endpoint that calls your AI agent project. It links your portfolio together while FlowBoard still works standalone.
+

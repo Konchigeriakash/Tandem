@@ -1,0 +1,175 @@
+import request from 'supertest';
+import { describe, expect, it, vi } from 'vitest';
+import { createApp } from '../src/app';
+import { env } from '../src/config/env';
+import { runDueSoonCheck } from '../src/modules/tasks/dueSoonJob';
+
+const app = createApp();
+
+describe('Task Attachments & Due-Soon Cron Job', () => {
+  it('uploads valid attachment, rejects disallowed mime types, and deletes attachment', async () => {
+    const reg = await request(app)
+      .post('/api/v1/auth/register')
+      .send({ name: 'Uploader', email: 'upload@acme.com', password: 'Password123!' });
+    const token = reg.body.accessToken as string;
+
+    const ws = await request(app)
+      .post('/api/v1/workspaces')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ name: 'Files WS' });
+    const proj = await request(app)
+      .post(`/api/v1/workspaces/${ws.body.workspace.id}/projects`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ name: 'Docs', key: 'DOC' });
+    const board = await request(app)
+      .get(`/api/v1/projects/${proj.body.project.id}/board`)
+      .set('Authorization', `Bearer ${token}`);
+    const task = await request(app)
+      .post(`/api/v1/projects/${proj.body.project.id}/tasks`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ columnId: board.body.columns[0].id, title: 'Attach spec' });
+    const taskId = task.body.task.id as string;
+
+    // Valid text attachment
+    const okUpload = await request(app)
+      .post(`/api/v1/tasks/${taskId}/attachments`)
+      .set('Authorization', `Bearer ${token}`)
+      .attach('file', Buffer.from('hello tandem'), {
+        filename: 'spec.txt',
+        contentType: 'text/plain',
+      });
+    expect(okUpload.status).toBe(201);
+    expect(okUpload.body.attachment.filename).toBe('spec.txt');
+    expect(okUpload.body.attachment.url).toMatch(/^\/uploads\//);
+
+    // Disallowed mime type
+    const badUpload = await request(app)
+      .post(`/api/v1/tasks/${taskId}/attachments`)
+      .set('Authorization', `Bearer ${token}`)
+      .attach('file', Buffer.from('MZ'), {
+        filename: 'payload.exe',
+        contentType: 'application/x-msdownload',
+      });
+    expect(badUpload.status).toBe(400);
+
+    // Delete attachment
+    const delRes = await request(app)
+      .delete(`/api/v1/tasks/${taskId}/attachments/${okUpload.body.attachment.id}`)
+      .set('Authorization', `Bearer ${token}`);
+    expect(delRes.status).toBe(200);
+  });
+
+  it('sends due-soon notification once for tasks due within 24 hours', async () => {
+    const reg = await request(app)
+      .post('/api/v1/auth/register')
+      .send({ name: 'Cron User', email: 'cron@acme.com', password: 'Password123!' });
+    const token = reg.body.accessToken as string;
+    const userId = reg.body.user.id as string;
+
+    const ws = await request(app)
+      .post('/api/v1/workspaces')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ name: 'Cron WS' });
+    const proj = await request(app)
+      .post(`/api/v1/workspaces/${ws.body.workspace.id}/projects`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ name: 'Cron Proj', key: 'CRON' });
+    const board = await request(app)
+      .get(`/api/v1/projects/${proj.body.project.id}/board`)
+      .set('Authorization', `Bearer ${token}`);
+
+    const in6Hours = new Date(Date.now() + 6 * 60 * 60 * 1000).toISOString();
+    await request(app)
+      .post(`/api/v1/projects/${proj.body.project.id}/tasks`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        columnId: board.body.columns[0].id,
+        title: 'Due soon task',
+        assigneeIds: [userId],
+        dueDate: in6Hours,
+      });
+
+    const firstCount = await runDueSoonCheck();
+    expect(firstCount).toBe(1);
+
+    // Idempotent second run does not re-notify
+    const secondCount = await runDueSoonCheck();
+    expect(secondCount).toBe(0);
+
+    const notifRes = await request(app)
+      .get('/api/v1/notifications')
+      .set('Authorization', `Bearer ${token}`);
+    expect(notifRes.body.items).toHaveLength(1);
+    expect(notifRes.body.items[0].type).toBe('due_soon');
+  });
+
+  it('exercises Cloudinary upload path with mocked fetch and paginates project activity', async () => {
+    const reg = await request(app)
+      .post('/api/v1/auth/register')
+      .send({ name: 'Cloud User', email: 'cloud@acme.com', password: 'Password123!' });
+    const token = reg.body.accessToken as string;
+
+    const ws = await request(app)
+      .post('/api/v1/workspaces')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ name: 'Cloud WS' });
+    const proj = await request(app)
+      .post(`/api/v1/workspaces/${ws.body.workspace.id}/projects`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ name: 'Cloud Proj', key: 'CLD' });
+    const projectId = proj.body.project.id as string;
+
+    const board = await request(app)
+      .get(`/api/v1/projects/${projectId}/board`)
+      .set('Authorization', `Bearer ${token}`);
+    const task = await request(app)
+      .post(`/api/v1/projects/${projectId}/tasks`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ columnId: board.body.columns[0].id, title: 'Cloud attachment' });
+
+    const prevName = env.CLOUDINARY_CLOUD_NAME;
+    const prevKey = env.CLOUDINARY_API_KEY;
+    const prevSecret = env.CLOUDINARY_API_SECRET;
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ secure_url: 'https://res.cloudinary.com/demo/image/upload/v1/spec.png' }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+
+    try {
+      env.CLOUDINARY_CLOUD_NAME = 'demo';
+      env.CLOUDINARY_API_KEY = 'key123';
+      env.CLOUDINARY_API_SECRET = 'secret123';
+
+      const uploadRes = await request(app)
+        .post(`/api/v1/tasks/${task.body.task.id}/attachments`)
+        .set('Authorization', `Bearer ${token}`)
+        .attach('file', Buffer.from([0x89, 0x50, 0x4e, 0x47]), {
+          filename: 'spec.png',
+          contentType: 'image/png',
+        });
+
+      expect(uploadRes.status).toBe(201);
+      expect(uploadRes.body.attachment.url).toBe(
+        'https://res.cloudinary.com/demo/image/upload/v1/spec.png',
+      );
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      env.CLOUDINARY_CLOUD_NAME = prevName;
+      env.CLOUDINARY_API_KEY = prevKey;
+      env.CLOUDINARY_API_SECRET = prevSecret;
+      fetchSpy.mockRestore();
+    }
+
+    const actRes = await request(app)
+      .get(`/api/v1/projects/${projectId}/activity?limit=1`)
+      .set('Authorization', `Bearer ${token}`);
+    expect(actRes.status).toBe(200);
+    expect(actRes.body.items).toHaveLength(1);
+    expect(actRes.body.nextCursor).toBeTruthy();
+
+    const notFoundRoute = await request(app).get('/does-not-exist');
+    expect(notFoundRoute.status).toBe(404);
+  });
+});

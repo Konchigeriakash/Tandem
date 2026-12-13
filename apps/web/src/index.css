@@ -1,0 +1,66 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+:root {
+  --tandem-bg: #f7f8fa;
+  --tandem-surface: #ffffff;
+  --tandem-surface-alt: #f0f2f6;
+  --tandem-border: #e2e5ec;
+  --tandem-text: #14171f;
+  --tandem-text-muted: #5c6370;
+  --tandem-accent: #2563eb;
+  --tandem-accent-hover: #1d4ed8;
+}
+
+.dark {
+  --tandem-bg: #0d1017;
+  --tandem-surface: #161b26;
+  --tandem-surface-alt: #121620;
+  --tandem-border: #252c3d;
+  --tandem-text: #eef1f6;
+  --tandem-text-muted: #8a94a6;
+  --tandem-accent: #3b82f6;
+  --tandem-accent-hover: #2563eb;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  background-color: var(--tandem-bg);
+  color: var(--tandem-text);
+  font-family: var(--font-sans);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Subtle architectural scrollbar */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(120, 130, 150, 0.28);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(120, 130, 150, 0.45);
+}
