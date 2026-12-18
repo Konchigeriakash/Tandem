@@ -80,7 +80,7 @@ Click **Use demo account** on the login screen to open the seeded Acme Engineeri
 ### Try real-time sync
 
 1. Sign in to the seeded workspace as the demo owner.
-2. Open a second private browser session and sign in as another seeded member.
+2. Open a second private browser session and sign in as `priya@tandem.dev` using the local-only demo password `DemoPass123!`.
 3. Keep the same project open in both sessions. Add or move a task in one session and observe the other update without refreshing.
 4. Try editing the same task in both sessions to see the stale-version conflict handling.
 
@@ -94,7 +94,7 @@ npm test
 npm run build
 ```
 
-GitHub Actions runs these checks on Node.js 22. The repository includes integration tests for authentication, cross-workspace authorization, concurrent task edits, realtime events, uploads and scheduled notifications, plus frontend tests for optimistic board updates.
+GitHub Actions runs these checks on Node.js 22. The [recorded CI run](https://github.com/Konchigeriakash/Tandem/actions/runs/50382819592) passed all 19 tests (16 API and 3 web), lint, and the production build. The repository includes integration tests for authentication, cross-workspace authorization, concurrent task edits, realtime events, uploads and scheduled notifications, plus frontend tests for optimistic board updates.
 
 To run the independent browser test, stop any local dev servers on ports 4000 and 5173, then:
 
