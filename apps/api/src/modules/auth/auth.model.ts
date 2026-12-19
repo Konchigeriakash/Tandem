@@ -64,4 +64,6 @@ const refreshFamilySchema = new Schema<RefreshFamilyDocument>({
 });
 refreshFamilySchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 
-export const RefreshFamilyModel = mongoose.model<RefreshFamilyDocument>('RefreshFamily', refreshFamilySchema);
+export const RefreshFamilyModel =
+  (mongoose.models.RefreshFamily as mongoose.Model<RefreshFamilyDocument>) ||
+  mongoose.model<RefreshFamilyDocument>('RefreshFamily', refreshFamilySchema);
