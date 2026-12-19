@@ -10,6 +10,7 @@ import { validate } from '../../middleware/validate';
 import {
   createTaskController,
   deleteAttachmentController,
+  downloadAttachmentController,
   deleteTaskController,
   getTaskController,
   listTasksController,
@@ -60,6 +61,8 @@ taskRouter.post(
   uploadMiddleware.single('file'),
   uploadAttachmentController,
 );
+
+taskRouter.get('/tasks/:id/attachments/:attachmentId/download', requireRole('viewer', 'task'), downloadAttachmentController);
 
 taskRouter.delete(
   '/tasks/:id/attachments/:attachmentId',

@@ -26,11 +26,13 @@ interface AuthedSocket extends Socket {
   data: {
     user: SocketUser;
     joinedProjects: Set<string>;
+    expiresAt: number;
   };
 }
 
 export function initSocketServer(httpServer: HttpServer): Server {
   const io = new Server(httpServer, {
+    allowRequest: (req, done) => done(null, !req.headers.origin || env.corsOriginsList.includes(req.headers.origin)),
     cors: {
       origin: env.corsOriginsList,
       credentials: true,
@@ -56,6 +58,7 @@ export function initSocketServer(httpServer: HttpServer): Server {
           avatarUrl: user.avatarUrl,
         },
         joinedProjects: new Set<string>(),
+        expiresAt: (payload.exp ?? 0) * 1000,
       };
       next();
     } catch {
@@ -68,6 +71,7 @@ export function initSocketServer(httpServer: HttpServer): Server {
     const { user } = socket.data;
 
     socket.join(`user:${user.id}`);
+    const expiry = setTimeout(() => socket.disconnect(true), Math.max(0, socket.data.expiresAt - Date.now()));
 
     socket.on(
       SOCKET_EVENTS.PROJECT_JOIN,
@@ -151,6 +155,7 @@ export function initSocketServer(httpServer: HttpServer): Server {
     });
 
     socket.on('disconnect', () => {
+      clearTimeout(expiry);
       const updates = removeSocketPresenceAll(socket.id);
       for (const { projectId, users } of updates) {
         io.to(`project:${projectId}`).emit(SOCKET_EVENTS.PRESENCE_UPDATE, { projectId, users });

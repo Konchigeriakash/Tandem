@@ -14,12 +14,14 @@ export const registerSchema = z.object({
   password: z
     .string()
     .min(8, 'Password must be at least 8 characters')
-    .max(128, 'Password is too long'),
+    .max(128, 'Password is too long')
+    .refine((password) => new TextEncoder().encode(password).length <= 72, 'Password must be at most 72 UTF-8 bytes'),
 });
 
 export const loginSchema = z.object({
   email: z.string().trim().email('Invalid email address').toLowerCase(),
-  password: z.string().min(1, 'Password is required').max(128),
+  password: z.string().min(1, 'Password is required').max(128)
+    .refine((password) => new TextEncoder().encode(password).length <= 72, 'Password must be at most 72 UTF-8 bytes'),
 });
 
 export const createWorkspaceSchema = z.object({

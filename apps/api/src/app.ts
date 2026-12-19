@@ -14,14 +14,13 @@ import { commentRouter } from './modules/comments/comment.routes';
 import { notificationRouter } from './modules/notifications/notification.routes';
 import { projectRouter } from './modules/projects/project.routes';
 import { taskRouter } from './modules/tasks/task.routes';
-import { ensureUploadDir } from './modules/tasks/upload';
 import { workspaceRouter } from './modules/workspaces/workspace.routes';
 import { AppError } from './utils/AppError';
 
 export function createApp() {
   const app = express();
 
-  app.set('trust proxy', 1);
+  app.set('trust proxy', env.TRUST_PROXY_HOPS);
 
   app.use(
     helmet({
@@ -42,8 +41,6 @@ export function createApp() {
 
   app.use(express.json({ limit: '1mb' }));
   app.use(cookieParser());
-
-  app.use('/uploads', express.static(ensureUploadDir()));
 
   app.get('/health', (_req, res) => {
     res.status(200).json({ ok: true, uptime: process.uptime() });

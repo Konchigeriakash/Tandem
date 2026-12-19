@@ -4,7 +4,7 @@ import { env } from '../../config/env';
 import { signAccessToken } from '../../middleware/authenticate';
 import { AppError } from '../../utils/AppError';
 import { generateOpaqueToken, hashPassword, hashToken, verifyPassword } from '../../utils/crypto';
-import { RefreshTokenModel, UserModel, type UserDocument } from './auth.model';
+import { RefreshFamilyModel, RefreshTokenModel, UserModel, type UserDocument } from './auth.model';
 
 export const REFRESH_COOKIE_NAME = 'tandem_refresh_token';
 
@@ -17,18 +17,45 @@ function toUserSummary(user: UserDocument): UserSummary {
   };
 }
 
+const refreshLifetimeMs = env.JWT_REFRESH_EXPIRES_DAYS * 24 * 60 * 60 * 1000;
+
+async function requireActiveFamily(familyId: string, expiresAt: Date) {
+  const family = await RefreshFamilyModel.findOneAndUpdate(
+    { familyId },
+    { $setOnInsert: { revokedAt: null }, $max: { expiresAt } },
+    { upsert: true, new: true },
+  );
+  if (!family || family.revokedAt) {
+    throw AppError.unauthorized('Session family revoked', 'TOKEN_REUSE_DETECTED');
+  }
+}
+
+async function revokeFamily(familyId: string) {
+  const now = new Date();
+  // Persist revocation independently so a concurrent rotation cannot create a valid successor.
+  await RefreshFamilyModel.updateOne(
+    { familyId },
+    { $set: { revokedAt: now }, $max: { expiresAt: new Date(now.getTime() + refreshLifetimeMs) } },
+    { upsert: true },
+  );
+  await RefreshTokenModel.updateMany({ familyId, revokedAt: null }, { $set: { revokedAt: now } });
+}
+
 async function issueSessionTokens(user: UserDocument, existingFamilyId?: string) {
   const familyId = existingFamilyId ?? crypto.randomUUID();
   const rawRefreshToken = generateOpaqueToken(40);
   const tokenHash = hashToken(rawRefreshToken);
-  const expiresAt = new Date(Date.now() + env.JWT_REFRESH_EXPIRES_DAYS * 24 * 60 * 60 * 1000);
+  const expiresAt = new Date(Date.now() + refreshLifetimeMs);
 
+  await requireActiveFamily(familyId, expiresAt);
   await RefreshTokenModel.create({
     userId: user._id,
     familyId,
     tokenHash,
     expiresAt,
   });
+
+  await requireActiveFamily(familyId, expiresAt);
 
   const accessToken = signAccessToken({
     sub: user._id.toString(),
@@ -95,10 +122,7 @@ export async function rotateRefreshToken(rawToken: string | undefined) {
 
   // Reuse detection: if token was already revoked, compromise is assumed -> revoke entire family
   if (stored.revokedAt !== null) {
-    await RefreshTokenModel.updateMany(
-      { familyId: stored.familyId, revokedAt: null },
-      { $set: { revokedAt: new Date() } },
-    );
+    await revokeFamily(stored.familyId);
     throw AppError.unauthorized(
       'Refresh token reuse detected. All sessions in this family have been revoked.',
       'TOKEN_REUSE_DETECTED',
@@ -109,6 +133,8 @@ export async function rotateRefreshToken(rawToken: string | undefined) {
     throw AppError.unauthorized('Refresh token expired', 'REFRESH_EXPIRED');
   }
 
+  await requireActiveFamily(stored.familyId, stored.expiresAt);
+
   // Atomically consume this token so concurrent races cannot both rotate
   const consumed = await RefreshTokenModel.findOneAndUpdate(
     { _id: stored._id, revokedAt: null },
@@ -117,10 +143,7 @@ export async function rotateRefreshToken(rawToken: string | undefined) {
   );
 
   if (!consumed) {
-    await RefreshTokenModel.updateMany(
-      { familyId: stored.familyId, revokedAt: null },
-      { $set: { revokedAt: new Date() } },
-    );
+    await revokeFamily(stored.familyId);
     throw AppError.unauthorized('Refresh token reuse detected', 'TOKEN_REUSE_DETECTED');
   }
 
@@ -142,10 +165,7 @@ export async function logoutSession(rawToken: string | undefined): Promise<void>
   const stored = await RefreshTokenModel.findOne({ tokenHash }).lean();
   if (!stored) return;
 
-  await RefreshTokenModel.updateMany(
-    { familyId: stored.familyId, revokedAt: null },
-    { $set: { revokedAt: new Date() } },
-  );
+  await revokeFamily(stored.familyId);
 }
 
 export async function getMe(userId: string): Promise<UserSummary> {

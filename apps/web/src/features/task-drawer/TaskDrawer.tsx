@@ -764,15 +764,26 @@ export function TaskDrawer({ taskId, projectId, members, role, onClose }: TaskDr
                           </p>
                         </div>
                         <div className="flex items-center gap-1.5 shrink-0">
-                          <a
-                            href={att.url}
-                            target="_blank"
-                            rel="noreferrer"
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              try {
+                                const { data } = await api.get<Blob>(`/tasks/${taskId}/attachments/${att.id}/download`, { responseType: 'blob' });
+                                const url = URL.createObjectURL(data);
+                                const link = document.createElement('a');
+                                link.href = url;
+                                link.download = att.filename;
+                                link.click();
+                                setTimeout(() => URL.revokeObjectURL(url), 1000);
+                              } catch (error) {
+                                pushToast({ title: getApiErrorMessage(error, 'Download failed'), variant: 'error' });
+                              }
+                            }}
                             className="rounded p-1 text-[var(--tandem-text-muted)] hover:bg-[var(--tandem-surface)] hover:text-[var(--tandem-text)]"
                             aria-label={`Download ${att.filename}`}
                           >
                             <Download className="h-3.5 w-3.5" />
-                          </a>
+                          </button>
                           {canEdit && (
                             <button
                               type="button"

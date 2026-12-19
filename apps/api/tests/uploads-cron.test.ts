@@ -40,7 +40,17 @@ describe('Task Attachments & Due-Soon Cron Job', () => {
       });
     expect(okUpload.status).toBe(201);
     expect(okUpload.body.attachment.filename).toBe('spec.txt');
-    expect(okUpload.body.attachment.url).toMatch(/^\/uploads\//);
+    expect(okUpload.body.attachment.url).toMatch(/^\/api\/v1\/tasks\/.+\/download$/);
+    const url = okUpload.body.attachment.url as string;
+    expect((await request(app).get(url)).status).toBe(401);
+    const outsider = await request(app).post('/api/v1/auth/register').send({ name: 'Outsider', email: 'outsider@acme.com', password: 'Password123!' });
+    expect((await request(app).get(url).set('Authorization', `Bearer ${outsider.body.accessToken}`)).status).toBe(403);
+    const download = await request(app).get(url).set('Authorization', `Bearer ${token}`);
+    expect(download.status).toBe(200);
+    expect(download.headers['content-disposition']).toContain('attachment');
+    expect(download.body.toString()).toBe('hello tandem');
+    const disguised = await request(app).post(`/api/v1/tasks/${taskId}/attachments`).set('Authorization', `Bearer ${token}`).attach('file', Buffer.from('not a png'), { filename: 'fake.png', contentType: 'image/png' });
+    expect(disguised.status).toBe(400);
 
     // Disallowed mime type
     const badUpload = await request(app)
@@ -145,15 +155,13 @@ describe('Task Attachments & Due-Soon Cron Job', () => {
       const uploadRes = await request(app)
         .post(`/api/v1/tasks/${task.body.task.id}/attachments`)
         .set('Authorization', `Bearer ${token}`)
-        .attach('file', Buffer.from([0x89, 0x50, 0x4e, 0x47]), {
+        .attach('file', Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), {
           filename: 'spec.png',
           contentType: 'image/png',
         });
 
       expect(uploadRes.status).toBe(201);
-      expect(uploadRes.body.attachment.url).toBe(
-        'https://res.cloudinary.com/demo/image/upload/v1/spec.png',
-      );
+      expect(uploadRes.body.attachment.url).toMatch(/^\/api\/v1\/tasks\/.+\/download$/);
       expect(fetchSpy).toHaveBeenCalledTimes(1);
     } finally {
       env.CLOUDINARY_CLOUD_NAME = prevName;

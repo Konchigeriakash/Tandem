@@ -7,6 +7,7 @@ import {
   deleteTask,
   deleteTaskAttachment,
   getTaskById,
+  getAttachmentDownload,
   listFilteredTasks,
   moveTask,
   updateTask,
@@ -54,4 +55,10 @@ export const uploadAttachmentController = asyncHandler(async (req: Request, res:
 export const deleteAttachmentController = asyncHandler(async (req: Request, res: Response) => {
   await deleteTaskAttachment(param(req, 'id'), param(req, 'attachmentId'), req.user!.id);
   res.status(200).json({ ok: true });
+});
+
+export const downloadAttachmentController = asyncHandler(async (req: Request, res: Response) => {
+  const file = await getAttachmentDownload(param(req, 'id'), param(req, 'attachmentId'));
+  res.set('Cache-Control', 'private, no-store');
+  res.attachment(file.filename).type('application/octet-stream').send(file.bytes);
 });

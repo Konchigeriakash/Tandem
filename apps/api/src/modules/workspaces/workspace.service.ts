@@ -6,6 +6,7 @@ import type {
   WorkspaceDTO,
   WorkspaceMemberDTO,
 } from '@tandem/shared';
+import { getSocketServer } from '../../realtime/emitters';
 import { AppError } from '../../utils/AppError';
 import { generateOpaqueToken, hashToken } from '../../utils/crypto';
 import { UserModel } from '../auth/auth.model';
@@ -288,4 +289,6 @@ export async function removeMember(workspaceId: string, targetUserId: string): P
   if (!deleted) {
     throw AppError.notFound('Member not found in this workspace');
   }
+  // Disconnect active sockets so removed users must repeat room authorization.
+  getSocketServer()?.in(`user:${targetUserId}`).disconnectSockets(true);
 }

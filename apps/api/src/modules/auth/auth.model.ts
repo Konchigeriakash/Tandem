@@ -50,3 +50,18 @@ refreshTokenSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 export const RefreshTokenModel =
   (mongoose.models.RefreshToken as mongoose.Model<RefreshTokenDocument>) ||
   mongoose.model<RefreshTokenDocument>('RefreshToken', refreshTokenSchema);
+
+export interface RefreshFamilyDocument extends Document {
+  familyId: string;
+  revokedAt: Date | null;
+  expiresAt: Date;
+}
+
+const refreshFamilySchema = new Schema<RefreshFamilyDocument>({
+  familyId: { type: String, required: true, unique: true },
+  revokedAt: { type: Date, default: null },
+  expiresAt: { type: Date, required: true },
+});
+refreshFamilySchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+
+export const RefreshFamilyModel = mongoose.model<RefreshFamilyDocument>('RefreshFamily', refreshFamilySchema);

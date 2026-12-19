@@ -14,6 +14,7 @@ import {
 } from '@tandem/shared';
 import { queryClient } from '../app/queryClient';
 import { useAuthStore } from '../features/auth/authStore';
+import { refreshSession } from './api';
 
 const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || '';
 
@@ -104,8 +105,13 @@ export function connectSocket(): Socket {
     }
   });
 
-  socket.on('disconnect', () => {
+  socket.on('disconnect', (reason) => {
     useRealtimeStore.getState().setConnected(false);
+    if (reason === 'io server disconnect' && useAuthStore.getState().user) {
+      void refreshSession().then((token) => {
+        if (token && socketInstance === socket && useAuthStore.getState().accessToken === token) socket.connect();
+      });
+    }
   });
 
   socket.on(

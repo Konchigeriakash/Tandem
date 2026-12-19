@@ -21,11 +21,10 @@ services:
       mongo:
         condition: service_healthy
     environment:
-      NODE_ENV: production
+      NODE_ENV: development
       PORT: 4000
       MONGO_URI: mongodb://mongo:27017/tandem
       JWT_ACCESS_SECRET: tandem-docker-access-secret-key-change-me
-      JWT_REFRESH_SECRET: tandem-docker-refresh-secret-key-change-me
       CORS_ORIGINS: http://localhost:3000,http://localhost:5173
       COOKIE_SECURE: "false"
       COOKIE_SAME_SITE: lax

@@ -5,6 +5,25 @@ import { createApp } from '../src/app';
 const app = createApp();
 
 describe('Auth, Cookies & Rotating Refresh Tokens', () => {
+  it('revokes every successor after concurrent refresh-token reuse', async () => {
+    const reg = await request(app).post('/api/v1/auth/register').send({ name: 'Race User', email: 'race@example.com', password: 'Password123!' });
+    const cookie = reg.headers['set-cookie'];
+    const attempts = await Promise.all([request(app).post('/api/v1/auth/refresh').set('Cookie', cookie), request(app).post('/api/v1/auth/refresh').set('Cookie', cookie)]);
+    expect(attempts.some((attempt) => attempt.status === 401)).toBe(true);
+    for (const attempt of attempts) {
+      if (attempt.status === 200) {
+        const replay = await request(app).post('/api/v1/auth/refresh').set('Cookie', attempt.headers['set-cookie']);
+        expect(replay.status).toBe(401);
+      } else expect(attempt.status).toBe(401);
+    }
+  });
+
+  it('rejects untrusted auth origins and passwords exceeding bcrypt byte limit', async () => {
+    expect((await request(app).post('/api/v1/auth/logout').set('Origin', 'https://evil.example')).status).toBe(403);
+    expect((await request(app).post('/api/v1/auth/register').send({ name: 'Long Pass', email: 'long@example.com', password: 'A1!' + 'é'.repeat(40) })).status).toBe(400);
+    expect((await request(app).post('/api/v1/auth/register').set('Content-Type', 'application/json').send('{')).status).toBe(400);
+  });
+
   it('registers user, sets httpOnly refresh cookie, and fetches /me', async () => {
     const regRes = await request(app)
       .post('/api/v1/auth/register')

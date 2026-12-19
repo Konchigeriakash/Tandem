@@ -73,7 +73,7 @@ export async function toTaskDetailDTO(t: TaskDocument): Promise<TaskDetailDTO> {
       filename: a.filename,
       mimeType: a.mimeType,
       sizeBytes: a.sizeBytes,
-      url: a.url,
+      url: attachmentDownloadUrl(t._id.toString(), a.id),
       uploadedBy: a.uploadedBy.toString(),
       uploadedAt: a.uploadedAt.toISOString(),
     })),
@@ -463,6 +463,49 @@ export async function listFilteredTasks(params: {
   };
 }
 
+function attachmentDownloadUrl(taskId: string, attachmentId: string): string {
+  return `/api/v1/tasks/${taskId}/attachments/${attachmentId}/download`;
+}
+
+export async function getAttachmentDownload(taskId: string, attachmentId: string) {
+  const task = await TaskModel.findById(taskId).select('attachments').lean();
+  const attachment = task?.attachments.find((item) => item.id === attachmentId);
+  if (!attachment) throw AppError.notFound('Attachment not found');
+
+  let bytes: Buffer;
+  if (attachment.url.startsWith('/uploads/')) {
+    const filename = path.basename(attachment.url);
+    try {
+      bytes = await fs.promises.readFile(path.resolve(process.cwd(), env.UPLOAD_DIR, filename));
+    } catch {
+      throw AppError.notFound('Attachment file not found');
+    }
+  } else {
+    const url = new URL(attachment.url);
+    if (url.protocol !== 'https:' || url.hostname !== 'res.cloudinary.com' || url.username || url.password || url.port) {
+      throw AppError.notFound('Attachment file not found');
+    }
+    const response = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(10000) });
+    if (!response.ok || !response.body) throw AppError.notFound('Attachment file not found');
+    const reader = response.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let size = 0;
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        size += value.length;
+        if (size > env.MAX_ATTACHMENT_BYTES) throw AppError.badRequest('Attachment exceeds size limit');
+        chunks.push(value);
+      }
+      bytes = Buffer.concat(chunks);
+    } finally {
+      await reader.cancel();
+    }
+  }
+  return { filename: attachment.filename, bytes };
+}
+
 export async function addTaskAttachment(
   taskId: string,
   actorId: string,
@@ -499,7 +542,7 @@ export async function addTaskAttachment(
     filename: file.originalname,
     mimeType: file.mimetype,
     sizeBytes: file.size,
-    url,
+    url: attachmentDownloadUrl(taskId, attachmentId),
     uploadedBy: actorId,
     uploadedAt: uploadedAt.toISOString(),
   };
