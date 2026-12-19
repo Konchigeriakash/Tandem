@@ -28,13 +28,12 @@ export function registerClientMutation(): string {
   return id;
 }
 
-function isSelfOrigin(actorId: string, clientMutationId?: string): boolean {
-  const currentUserId = useAuthStore.getState().user?.id;
+function isSelfOrigin(clientMutationId?: string): boolean {
   if (clientMutationId && pendingClientMutations.has(clientMutationId)) {
     pendingClientMutations.delete(clientMutationId);
     return true;
   }
-  return Boolean(clientMutationId && currentUserId === actorId);
+  return false;
 }
 
 interface RealtimeState {
@@ -131,7 +130,7 @@ export function connectSocket(): Socket {
   );
 
   socket.on(SOCKET_EVENTS.TASK_CREATED, (env: RealtimeEnvelope<TaskCardDTO>) => {
-    if (isSelfOrigin(env.actorId, env.clientMutationId)) return;
+    if (isSelfOrigin(env.clientMutationId)) return;
     const task = env.data;
     queryClient.setQueryData<BoardResponseDTO>(['board', task.projectId], (old) => {
       if (!old) return old;
@@ -141,7 +140,7 @@ export function connectSocket(): Socket {
   });
 
   socket.on(SOCKET_EVENTS.TASK_UPDATED, (env: RealtimeEnvelope<TaskDetailDTO>) => {
-    if (isSelfOrigin(env.actorId, env.clientMutationId)) return;
+    if (isSelfOrigin(env.clientMutationId)) return;
     const detail = env.data;
     queryClient.setQueryData<BoardResponseDTO>(['board', detail.projectId], (old) => {
       if (!old) return old;
@@ -154,7 +153,7 @@ export function connectSocket(): Socket {
   });
 
   socket.on(SOCKET_EVENTS.TASK_MOVED, (env: RealtimeEnvelope<TaskCardDTO>) => {
-    if (isSelfOrigin(env.actorId, env.clientMutationId)) return;
+    if (isSelfOrigin(env.clientMutationId)) return;
     const moved = env.data;
     queryClient.setQueryData<BoardResponseDTO>(['board', moved.projectId], (old) => {
       if (!old) return old;
@@ -177,7 +176,7 @@ export function connectSocket(): Socket {
   });
 
   socket.on(SOCKET_EVENTS.TASK_DELETED, (env: RealtimeEnvelope<{ id: string; projectId: string }>) => {
-    if (isSelfOrigin(env.actorId, env.clientMutationId)) return;
+    if (isSelfOrigin(env.clientMutationId)) return;
     const { id, projectId } = env.data;
     queryClient.setQueryData<BoardResponseDTO>(['board', projectId], (old) => {
       if (!old) return old;
@@ -207,7 +206,7 @@ export function connectSocket(): Socket {
   });
 
   socket.on(SOCKET_EVENTS.COLUMN_MOVED, (env: RealtimeEnvelope<ColumnDTO>) => {
-    if (isSelfOrigin(env.actorId, env.clientMutationId)) return;
+    if (isSelfOrigin(env.clientMutationId)) return;
     const col = env.data;
     queryClient.setQueryData<BoardResponseDTO>(['board', col.projectId], (old) => {
       if (!old) return old;
@@ -230,7 +229,7 @@ export function connectSocket(): Socket {
   );
 
   socket.on(SOCKET_EVENTS.COMMENT_ADDED, (env: RealtimeEnvelope<CommentDTO>) => {
-    if (isSelfOrigin(env.actorId, env.clientMutationId)) return;
+    if (isSelfOrigin(env.clientMutationId)) return;
     const comment = env.data;
     queryClient.setQueryData<PaginatedResponse<CommentDTO>>(['comments', comment.taskId], (old) => {
       if (!old) return old;

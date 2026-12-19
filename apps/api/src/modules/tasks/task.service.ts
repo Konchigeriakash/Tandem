@@ -511,12 +511,13 @@ export async function addTaskAttachment(
   actorId: string,
   file: Express.Multer.File,
 ): Promise<AttachmentDTO> {
-  const task = await TaskModel.findById(taskId);
-  if (!task) {
+  const existing = await TaskModel.findById(taskId).select('attachments');
+  if (!existing) {
+    await fs.promises.unlink(file.path).catch(() => undefined);
     throw AppError.notFound('Task not found');
   }
 
-  if (task.attachments.length >= MAX_ATTACHMENTS_PER_TASK) {
+  if (existing.attachments.length >= MAX_ATTACHMENTS_PER_TASK) {
     await fs.promises.unlink(file.path).catch(() => undefined);
     throw AppError.badRequest(`Maximum of ${MAX_ATTACHMENTS_PER_TASK} attachments per task reached`);
   }
@@ -525,17 +526,20 @@ export async function addTaskAttachment(
   const attachmentId = crypto.randomUUID();
   const uploadedAt = new Date();
 
-  task.attachments.push({
-    id: attachmentId,
-    filename: file.originalname,
-    mimeType: file.mimetype,
-    sizeBytes: file.size,
-    url,
-    uploadedBy: actorId as unknown as typeof task.reporterId,
-    uploadedAt,
-  });
-  task.version += 1;
-  await task.save();
+  const task = await TaskModel.findOneAndUpdate(
+    { _id: taskId, [`attachments.${MAX_ATTACHMENTS_PER_TASK - 1}`]: { $exists: false } },
+    {
+      $push: { attachments: { id: attachmentId, filename: file.originalname, mimeType: file.mimetype,
+        sizeBytes: file.size, url, uploadedBy: actorId, uploadedAt } },
+      $inc: { version: 1 },
+      $set: { lastEditedById: actorId },
+    },
+    { new: true },
+  );
+  if (!task) {
+    if (url.startsWith('/uploads/')) await fs.promises.unlink(file.path).catch(() => undefined);
+    throw AppError.conflict('Attachment limit reached or task no longer exists');
+  }
 
   const dto: AttachmentDTO = {
     id: attachmentId,
@@ -570,19 +574,15 @@ export async function deleteTaskAttachment(
   attachmentId: string,
   actorId: string,
 ): Promise<void> {
+  const previous = await TaskModel.findOneAndUpdate(
+    { _id: taskId, 'attachments.id': attachmentId },
+    { $pull: { attachments: { id: attachmentId } }, $inc: { version: 1 }, $set: { lastEditedById: actorId } },
+    { new: false },
+  );
+  const removed = previous?.attachments.find((item) => item.id === attachmentId);
+  if (!previous || !removed) throw AppError.notFound('Attachment not found');
   const task = await TaskModel.findById(taskId);
-  if (!task) {
-    throw AppError.notFound('Task not found');
-  }
-
-  const idx = task.attachments.findIndex((a) => a.id === attachmentId);
-  if (idx === -1) {
-    throw AppError.notFound('Attachment not found');
-  }
-
-  const [removed] = task.attachments.splice(idx, 1);
-  task.version += 1;
-  await task.save();
+  if (!task) return;
 
   if (removed.url.startsWith('/uploads/')) {
     const filename = path.basename(removed.url);

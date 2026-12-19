@@ -2,6 +2,7 @@ import request from 'supertest';
 import { describe, expect, it, vi } from 'vitest';
 import { createApp } from '../src/app';
 import { env } from '../src/config/env';
+import { TaskModel } from '../src/modules/tasks/task.model';
 import { runDueSoonCheck } from '../src/modules/tasks/dueSoonJob';
 
 const app = createApp();
@@ -67,6 +68,22 @@ describe('Task Attachments & Due-Soon Cron Job', () => {
       .delete(`/api/v1/tasks/${taskId}/attachments/${okUpload.body.attachment.id}`)
       .set('Authorization', `Bearer ${token}`);
     expect(delRes.status).toBe(200);
+
+    // Leave one slot, then race two uploads against the database-side capacity predicate.
+    await TaskModel.updateOne({ _id: taskId }, { $set: { attachments: Array.from({ length: 9 }, (_, i) => ({
+      id: `fixture-${i}`, filename: 'fixture.txt', mimeType: 'text/plain', sizeBytes: 1,
+      url: `/uploads/fixture-${i}.txt`, uploadedBy: reg.body.user.id, uploadedAt: new Date(),
+    })) } });
+    const upload = () => request(app).post(`/api/v1/tasks/${taskId}/attachments`)
+      .set('Authorization', `Bearer ${token}`)
+      .attach('file', Buffer.from('race'), { filename: 'race.txt', contentType: 'text/plain' });
+    const results = await Promise.all([upload(), upload()]);
+    expect(results.filter((result) => result.status === 201)).toHaveLength(1);
+    expect(results.filter((result) => [400, 409].includes(result.status))).toHaveLength(1);
+    expect((await TaskModel.findById(taskId))?.attachments).toHaveLength(10);
+    const winning = results.find((result) => result.status === 201)!;
+    await request(app).delete(`/api/v1/tasks/${taskId}/attachments/${winning.body.attachment.id}`)
+      .set('Authorization', `Bearer ${token}`).expect(200);
   });
 
   it('sends due-soon notification once for tasks due within 24 hours', async () => {
@@ -99,8 +116,8 @@ describe('Task Attachments & Due-Soon Cron Job', () => {
         dueDate: in6Hours,
       });
 
-    const firstCount = await runDueSoonCheck();
-    expect(firstCount).toBe(1);
+    const [firstCount, concurrentCount] = await Promise.all([runDueSoonCheck(), runDueSoonCheck()]);
+    expect(firstCount + concurrentCount).toBe(1);
 
     // Idempotent second run does not re-notify
     const secondCount = await runDueSoonCheck();

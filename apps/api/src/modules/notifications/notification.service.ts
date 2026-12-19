@@ -6,23 +6,32 @@ export async function createNotification(params: {
   userId: string;
   type: NotificationType;
   refs: NotificationDTO['refs'];
+  dedupeKey?: string;
 }): Promise<NotificationDTO> {
-  const doc = await NotificationModel.create({
-    userId: params.userId,
-    type: params.type,
-    refs: params.refs,
-  });
+  let inserted = true;
+  let doc;
+  try {
+    doc = await NotificationModel.create({
+      userId: params.userId, type: params.type, refs: params.refs,
+      ...(params.dedupeKey ? { dedupeKey: params.dedupeKey } : {}),
+    });
+  } catch (error) {
+    if (!params.dedupeKey || typeof error !== 'object' || !error || !('code' in error) || error.code !== 11000) throw error;
+    doc = await NotificationModel.findOne({ userId: params.userId, dedupeKey: params.dedupeKey });
+    if (!doc) throw error;
+    inserted = false;
+  }
 
   const dto: NotificationDTO = {
     id: doc._id.toString(),
     userId: doc.userId.toString(),
     type: doc.type,
     refs: doc.refs as NotificationDTO['refs'],
-    readAt: null,
+    readAt: doc.readAt ? doc.readAt.toISOString() : null,
     createdAt: doc.createdAt.toISOString(),
   };
 
-  emitToUser(params.userId, SOCKET_EVENTS.NOTIFICATION_NEW, dto);
+  if (inserted) emitToUser(params.userId, SOCKET_EVENTS.NOTIFICATION_NEW, dto);
   return dto;
 }
 
