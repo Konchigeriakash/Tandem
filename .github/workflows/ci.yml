@@ -28,8 +28,17 @@ jobs:
       - name: Lint
         run: npm run lint
 
+      - name: Type check
+        run: npm run typecheck
+
       - name: Run API & Web tests
         run: npm test
 
       - name: Build all packages
         run: npm run build
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Browser integration test
+        run: npm run test:e2e --workspace=@tandem/web
