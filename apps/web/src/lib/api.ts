@@ -26,7 +26,8 @@ export function refreshSession(): Promise<string | null> {
     ? navigator.locks.request('tandem-refresh', refresh)
     : refresh();
 
-  const pending = request.then((res) => {
+  const pending = request.then(async (result) => {
+    const res = await result;
     const current = useAuthStore.getState();
     if (current.sessionGeneration !== generation) return null;
     if (state.user && state.user.id !== res.data.user.id) {
