@@ -95,7 +95,7 @@ export const useUiStore = create<UiState>((set) => ({
   activeWorkspaceId: safeGetItem('tandem_workspace'),
   activeProjectId: safeGetItem('tandem_project'),
   activeTaskId: null,
-  activeView: 'board',
+  activeView: safeGetItem('tandem_view') === 'dashboard' ? 'dashboard' : 'board',
   commandPaletteOpen: false,
   membersModalOpen: false,
   createWorkspaceOpen: false,
@@ -123,7 +123,10 @@ export const useUiStore = create<UiState>((set) => ({
     set({ activeProjectId: id, activeTaskId: null });
   },
   setActiveTaskId: (id) => set({ activeTaskId: id }),
-  setActiveView: (view) => set({ activeView: view }),
+  setActiveView: (view) => {
+    safeSetItem('tandem_view', view);
+    set({ activeView: view });
+  },
   setCommandPaletteOpen: (open) => set({ commandPaletteOpen: open }),
   setMembersModalOpen: (open) => set({ membersModalOpen: open }),
   setCreateWorkspaceOpen: (open) => set({ createWorkspaceOpen: open }),
