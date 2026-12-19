@@ -450,7 +450,7 @@ export function TaskDrawer({ taskId, projectId, members, role, onClose }: TaskDr
                   onBlur={saveTitleIfChanged}
                   disabled={!canEdit}
                   aria-label="Task title"
-                  className="w-full bg-transparent text-base font-semibold text-[var(--tandem-text)] focus:outline-none focus:ring-1 focus:ring-blue-500 rounded px-1 -mx-1 py-0.5"
+                  className="w-full bg-transparent text-base font-semibold text-[var(--tandem-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded px-1 -mx-1 py-0.5"
                 />
               </div>
 
@@ -610,7 +610,7 @@ export function TaskDrawer({ taskId, projectId, members, role, onClose }: TaskDr
                       value={description}
                       onChange={(e) => setDescription(e.target.value)}
                       placeholder="Write task details in Markdown..."
-                      className="w-full rounded-lg border border-[var(--tandem-border)] bg-[var(--tandem-surface)] p-3 text-xs leading-relaxed text-[var(--tandem-text)] focus:outline-none focus:ring-2 focus:ring-blue-500/40"
+                      className="w-full rounded-lg border border-[var(--tandem-border)] bg-[var(--tandem-surface)] p-3 text-xs leading-relaxed text-[var(--tandem-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/70"
                     />
                     <div className="flex justify-end gap-2">
                       <Button
@@ -897,7 +897,7 @@ export function TaskDrawer({ taskId, projectId, members, role, onClose }: TaskDr
                           value={commentBody}
                           onChange={(e) => handleCommentChange(e.target.value)}
                           placeholder="Write a comment... type @ to mention a teammate"
-                          className="w-full rounded-lg border border-[var(--tandem-border)] bg-[var(--tandem-surface)] p-2.5 text-xs text-[var(--tandem-text)] focus:outline-none focus:ring-2 focus:ring-blue-500/40"
+                          className="w-full rounded-lg border border-[var(--tandem-border)] bg-[var(--tandem-surface)] p-2.5 text-xs text-[var(--tandem-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/70"
                         />
                         <div className="flex items-center justify-between">
                           <button

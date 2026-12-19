@@ -145,7 +145,7 @@ export function KanbanColumn({
                 value={newTitle}
                 onChange={(e) => setNewTitle(e.target.value)}
                 placeholder="Task title..."
-                className="w-full rounded-md border border-[var(--tandem-border)] bg-[var(--tandem-surface)] px-2.5 py-1.5 text-xs text-[var(--tandem-text)] focus:outline-none focus:ring-2 focus:ring-blue-500/40"
+                className="w-full rounded-md border border-[var(--tandem-border)] bg-[var(--tandem-surface)] px-2.5 py-1.5 text-xs text-[var(--tandem-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/70"
               />
               <div className="flex items-center gap-1.5">
                 <Button type="submit" size="sm" disabled={submitting || !newTitle.trim()}>

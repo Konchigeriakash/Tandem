@@ -9,6 +9,7 @@ import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { api, getApiErrorMessage } from '../../lib/api';
 import { useAuthStore } from './authStore';
+import { AuthLayout } from './AuthLayout';
 
 export function LoginPage() {
   const navigate = useNavigate();
@@ -46,20 +47,20 @@ export function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-[var(--tandem-bg)] px-4">
-      <div className="w-full max-w-sm">
+    <AuthLayout>
+      <div className="w-full max-w-md tandem-form-content">
         <div className="mb-8 flex items-center gap-2.5">
           <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-blue-600 text-white">
             <Layers className="h-5 w-5" />
           </div>
           <div>
-            <h1 className="text-lg font-bold tracking-tight text-[var(--tandem-text)]">Tandem</h1>
+            <p className="text-lg font-bold tracking-tight text-[var(--tandem-text)]">Tandem</p>
             <p className="text-xs text-[var(--tandem-text-muted)]">Real-time engineering boards</p>
           </div>
         </div>
 
-        <div className="rounded-xl border border-[var(--tandem-border)] bg-[var(--tandem-surface)] p-6">
-          <h2 className="text-base font-semibold text-[var(--tandem-text)]">Sign in to your workspace</h2>
+        <div className="tandem-auth-card">
+          <h2 className="text-3xl font-semibold tracking-tight text-[var(--tandem-text)]">Welcome back.</h2>
           <p className="mt-1 text-xs text-[var(--tandem-text-muted)]">
             Enter your credentials to sync with your team.
           </p>
@@ -116,6 +117,6 @@ export function LoginPage() {
           </Link>
         </p>
       </div>
-    </div>
+    </AuthLayout>
   );
 }

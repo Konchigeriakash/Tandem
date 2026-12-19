@@ -37,6 +37,15 @@ export function DashboardPage({ projectId }: { projectId: string }) {
 
   return (
     <div className="h-full overflow-y-auto p-6 space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div><h2 className="tandem-section-heading">Project analytics</h2><p className="text-xs text-[var(--tandem-text-muted)]">Track delivery, team workload and progress.</p></div>
+        <div className="min-w-40">
+          <p className="text-xs text-[var(--tandem-text-muted)]">Overall completion <strong className="ml-2 text-[var(--tandem-text)]">{completionPct}%</strong></p>
+          <div className="mt-2 h-2 overflow-hidden rounded-full bg-[var(--tandem-border)]">
+            <div className="h-full rounded-full bg-[var(--tandem-accent)] transition-[width]" style={{ width: `${completionPct}%` }} />
+          </div>
+        </div>
+      </div>
       {/* KPI row */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="rounded-xl border border-[var(--tandem-border)] bg-[var(--tandem-surface)] p-4">
