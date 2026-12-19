@@ -209,6 +209,13 @@ export function BoardPage({ projectId }: { projectId: string }) {
 
   return (
     <div className="flex h-full flex-col">
+      <div className="flex flex-wrap items-end justify-between gap-3 px-5 py-4">
+        <div>
+          <h2 className="tandem-section-heading">Project board</h2>
+          <p className="text-xs text-[var(--tandem-text-muted)]">{board.tasks.length} tasks across {board.columns.length} columns</p>
+        </div>
+        {hasActiveFilters && <span className="text-xs text-[var(--tandem-text-muted)]">Showing {filteredTasks.length} matching tasks</span>}
+      </div>
       {/* Filter Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--tandem-border)] bg-[var(--tandem-surface)] px-5 py-2.5">
         <div className="flex flex-wrap items-center gap-2">
@@ -218,7 +225,7 @@ export function BoardPage({ projectId }: { projectId: string }) {
               value={filters.q}
               onChange={(e) => setFilter('q', e.target.value)}
               placeholder="Filter tasks..."
-              className="h-8 w-48 rounded-md border border-[var(--tandem-border)] bg-[var(--tandem-surface-alt)] pl-8 pr-2.5 text-xs text-[var(--tandem-text)] placeholder:text-[var(--tandem-text-muted)] focus:outline-none focus:ring-2 focus:ring-blue-500/40"
+              className="h-8 w-48 rounded-md border border-[var(--tandem-border)] bg-[var(--tandem-surface-alt)] pl-8 pr-2.5 text-xs text-[var(--tandem-text)] placeholder:text-[var(--tandem-text-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/70"
             />
           </div>
 
@@ -297,7 +304,7 @@ export function BoardPage({ projectId }: { projectId: string }) {
       </div>
 
       {/* Kanban Lanes */}
-      <div className="flex-1 overflow-x-auto overflow-y-hidden p-5">
+      <div className="tandem-board-rail flex-1 overflow-x-auto overflow-y-hidden p-5">
         <DndContext
           sensors={sensors}
           collisionDetection={closestCorners}

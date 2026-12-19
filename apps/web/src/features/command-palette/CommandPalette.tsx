@@ -72,7 +72,7 @@ export function CommandPalette({ projects, tasks }: CommandPaletteProps) {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Jump to task, switch project, or run action..."
-            className="flex-1 bg-transparent text-sm text-[var(--tandem-text)] placeholder:text-[var(--tandem-text-muted)] focus:outline-none"
+            className="flex-1 bg-transparent text-sm text-[var(--tandem-text)] placeholder:text-[var(--tandem-text-muted)] focus-visible:outline-2 focus-visible:outline-blue-500"
           />
           <kbd className="rounded border border-[var(--tandem-border)] bg-[var(--tandem-surface-alt)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--tandem-text-muted)]">
             ESC

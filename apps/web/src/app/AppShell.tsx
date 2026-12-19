@@ -138,7 +138,7 @@ export function AppShell() {
     activeWorkspace && ROLE_RANK[activeWorkspace.role] >= ROLE_RANK.admin;
 
   return (
-    <div className="flex h-screen overflow-hidden bg-[var(--tandem-bg)] text-[var(--tandem-text)]">
+    <div className="tandem-workspace flex h-dvh overflow-hidden bg-[var(--tandem-bg)] text-[var(--tandem-text)]">
       {/* Mobile backdrop */}
       {sidebarOpen && (
         <div
@@ -154,12 +154,12 @@ export function AppShell() {
           sidebarOpen ? 'translate-x-0' : '-translate-x-full',
         )}
       >
-        <div className="flex h-13 items-center justify-between border-b border-[var(--tandem-border)] px-4">
+        <div className="flex h-16 items-center justify-between border-b border-[var(--tandem-border)] px-4">
           <div className="flex items-center gap-2">
             <div className="flex h-7 w-7 items-center justify-center rounded-md bg-blue-600 text-white">
               <Layers className="h-4 w-4" />
             </div>
-            <span className="text-sm font-bold tracking-tight">Tandem</span>
+            <span className="text-base font-bold tracking-tight">Tandem</span>
           </div>
           <span
             title={connected ? 'Realtime connected' : 'Connecting...'}
@@ -295,7 +295,7 @@ export function AppShell() {
       {/* Main Content */}
       <div className="flex flex-1 flex-col min-w-0 overflow-hidden">
         {/* Top Header */}
-        <header className="flex h-13 shrink-0 items-center justify-between gap-3 border-b border-[var(--tandem-border)] bg-[var(--tandem-surface)] px-4">
+        <header className="flex h-16 shrink-0 items-center justify-between gap-3 border-b border-[var(--tandem-border)] bg-[var(--tandem-surface)] px-4">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
@@ -415,11 +415,13 @@ export function AppShell() {
               />
             </div>
           ) : activeProject ? (
-            activeView === 'board' ? (
-              <BoardPage projectId={activeProject.id} />
-            ) : (
-              <DashboardPage projectId={activeProject.id} />
-            )
+            <div key={activeView} className="tandem-view">
+              {activeView === 'board' ? (
+                <BoardPage projectId={activeProject.id} />
+              ) : (
+                <DashboardPage projectId={activeProject.id} />
+              )}
+            </div>
           ) : (
             <div className="p-6">
               <Skeleton className="h-96 w-full rounded-xl" />
