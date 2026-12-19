@@ -8,6 +8,12 @@ A full-stack TypeScript application for teams to organize work, collaborate on K
 
 [Deployment guide](docs/DEPLOYMENT.md) · [API tests](apps/api/tests) · [Browser test](apps/web/e2e/live-sync.spec.ts)
 
+## Live board preview
+
+![Tandem board showing synchronized tasks and two active viewers](docs/images/board.jpg)
+
+Captured from the [passing browser test](https://github.com/Konchigeriakash/Tandem/actions/runs/50439370667) using seeded fictional workspace data.
+
 ## Features
 
 - Authorized attachment downloads, concurrency-safe attachment capacity and idempotent due-soon notifications.
@@ -100,7 +106,7 @@ npm test
 npm run build
 ```
 
-GitHub Actions runs lint, type checks, API/web tests, production builds, the Chromium two-browser test and a separate Docker Compose smoke test. See the latest CI run linked by the badge above.
+GitHub Actions runs lint, type checks, API/web tests, production builds, the Chromium multi-browser test and a separate Docker Compose smoke test. The [recorded run](https://github.com/Konchigeriakash/Tandem/actions/runs/50439370667) passed 21 API tests, 5 web tests, the browser scenario and Compose smoke test. See the latest CI run linked by the badge above.
 
 To run the independent browser test, stop any local dev servers on ports 4000 and 5173, then:
 
