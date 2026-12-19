@@ -317,10 +317,11 @@ export function AppShell() {
                   </h1>
                 </div>
 
-                <div className="hidden sm:flex items-center rounded-md border border-[var(--tandem-border)] bg-[var(--tandem-surface-alt)] p-0.5">
+                <div className="flex shrink-0 items-center rounded-md border border-[var(--tandem-border)] bg-[var(--tandem-surface-alt)] p-0.5">
                   <button
                     type="button"
                     onClick={() => setActiveView('board')}
+                    aria-label="Board" aria-pressed={activeView === 'board'}
                     className={cn(
                       'inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-medium cursor-pointer',
                       activeView === 'board'
@@ -329,11 +330,12 @@ export function AppShell() {
                     )}
                   >
                     <FolderKanban className="h-3.5 w-3.5" />
-                    Board
+                    <span className="hidden sm:inline">Board</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => setActiveView('dashboard')}
+                    aria-label="Analytics" aria-pressed={activeView === 'dashboard'}
                     className={cn(
                       'inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-medium cursor-pointer',
                       activeView === 'dashboard'
@@ -342,7 +344,7 @@ export function AppShell() {
                     )}
                   >
                     <BarChart3 className="h-3.5 w-3.5" />
-                    Analytics
+                    <span className="hidden sm:inline">Analytics</span>
                   </button>
                 </div>
               </>

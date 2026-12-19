@@ -8,6 +8,12 @@ A full-stack TypeScript application for teams to organize work, collaborate on K
 
 [Deployment guide](docs/DEPLOYMENT.md) · [API tests](apps/api/tests) · [Browser test](apps/web/e2e/live-sync.spec.ts)
 
+## Experience preview
+
+![Tandem animated workflow introduction](docs/images/cinematic.png)
+
+The scroll-driven introduction uses layered workspace illustrations, accessible chapter navigation, and a still-scene mode.
+
 ## Live board preview
 
 ![Tandem board showing synchronized tasks and two active viewers](docs/images/board.jpg)
@@ -99,7 +105,7 @@ Click **Use demo account** on the login screen to open the seeded Acme Engineeri
 3. Keep the same project open in both sessions. Add or move a task in one session and observe the other update without refreshing.
 4. Try editing the same task in both sessions to see the stale-version conflict handling.
 
-The [Playwright scenario](apps/web/e2e/live-sync.spec.ts) demonstrates cookie session persistence, live presence, task creation and mention notifications with two browser contexts.
+The [live collaboration scenario](apps/web/e2e/live-sync.spec.ts) verifies cookie session persistence, live presence, task creation and mention notifications with two browser contexts. The [onboarding scenario](apps/web/e2e/onboarding.spec.ts) verifies registration, workspace and project creation, task creation, analytics persistence after reload, and mobile board navigation.
 
 ## Verification
 

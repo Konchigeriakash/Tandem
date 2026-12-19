@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, type ReactNode } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { Skeleton } from '../components/ui/Skeleton';
 import { InviteAcceptPage } from '../features/auth/InviteAcceptPage';
@@ -6,7 +6,7 @@ import { LoginPage } from '../features/auth/LoginPage';
 import { RegisterPage } from '../features/auth/RegisterPage';
 import { useAuthStore } from '../features/auth/authStore';
 import { refreshSession } from '../lib/api';
-import { AppShell } from './AppShell';
+const AppShell = lazy(() => import('./AppShell').then(module => ({ default: module.AppShell })));
 
 function ProtectedRoute({ children }: { children: ReactNode }) {
   const user = useAuthStore((s) => s.user);
@@ -58,7 +58,9 @@ export function AppRouter() {
           path="/*"
           element={
             <ProtectedRoute>
-              <AppShell />
+              <Suspense fallback={<div role="status" className="flex h-screen items-center justify-center"><Skeleton className="h-8 w-48" /></div>}>
+                <AppShell />
+              </Suspense>
             </ProtectedRoute>
           }
         />

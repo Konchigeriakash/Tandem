@@ -1,5 +1,6 @@
-import { Activity, ArrowDown, Check, Layers, Workflow } from 'lucide-react';
+import { ArrowDown, Check, Layers } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { WorkflowFilm } from './WorkflowFilm';
 
 const stages = [
   { name: 'To do', task: 'Plan the next sprint', color: 'planned' },
@@ -34,14 +35,7 @@ export function AuthLayout({ children }: { children: ReactNode }) {
         </div>
         <div className="tandem-auth-form">{children}</div>
       </section>
-      <section id="tandem-flow" className="tandem-auth-flow">
-        <div className="tandem-flow-heading"><p className="tandem-eyebrow">From idea to release</p><h2>Make progress visible.</h2></div>
-        <div className="tandem-flow-steps">
-          <article><Layers aria-hidden="true" /><h3>Organize</h3><p>Bring projects and tasks into one shared Kanban workspace.</p></article>
-          <article><Workflow aria-hidden="true" /><h3>Collaborate</h3><p>Move work through the board and see changes from teammates in real time.</p></article>
-          <article><Activity aria-hidden="true" /><h3>Understand</h3><p>See completion, throughput and overdue work in project analytics.</p></article>
-        </div>
-      </section>
+      <WorkflowFilm />
     </main>
   );
 }

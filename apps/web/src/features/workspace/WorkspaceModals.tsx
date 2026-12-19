@@ -75,7 +75,7 @@ export function CreateWorkspaceModal() {
           label="Slug (optional)"
           placeholder="platform-team"
           error={errors.slug?.message}
-          {...register('slug')}
+          {...register('slug', { setValueAs: (value: string | undefined) => value?.trim() || undefined })}
         />
         <div className="flex justify-end gap-2 pt-2">
           <Button variant="secondary" onClick={() => setOpen(false)}>
