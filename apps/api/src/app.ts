@@ -2,6 +2,7 @@ import cookieParser from 'cookie-parser';
 import cors from 'cors';
 import express from 'express';
 import helmet from 'helmet';
+import mongoose from 'mongoose';
 import pinoHttp from 'pino-http';
 import { env } from './config/env';
 import { logger } from './config/logger';
@@ -43,7 +44,8 @@ export function createApp() {
   app.use(cookieParser());
 
   app.get('/health', (_req, res) => {
-    res.status(200).json({ ok: true, uptime: process.uptime() });
+    const ready = mongoose.connection.readyState === 1;
+    res.status(ready ? 200 : 503).json({ ok: ready, uptime: process.uptime() });
   });
 
   const apiV1 = express.Router();
