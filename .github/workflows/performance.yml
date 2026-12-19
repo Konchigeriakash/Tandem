@@ -1,0 +1,24 @@
+name: Tandem task pagination benchmark
+on:
+  workflow_dispatch:
+  push:
+    branches: [phase-g/tandem-performance]
+    paths:
+      - 'apps/api/**'
+      - '.github/workflows/performance.yml'
+permissions:
+  contents: read
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run build --workspace=@tandem/shared
+      - name: Baseline task pagination
+        run: NODE_ENV=test npx tsx apps/api/src/scripts/benchmarkTaskPagination.ts
