@@ -46,7 +46,28 @@ export const uploadMiddleware = multer({
   },
 });
 
+async function validateSignature(file: Express.Multer.File): Promise<void> {
+  const bytes = await fs.promises.readFile(file.path);
+  let valid = false;
+  switch (file.mimetype) {
+    case 'image/png': valid = bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])); break;
+    case 'image/jpeg': valid = bytes.subarray(0, 3).equals(Buffer.from([255, 216, 255])); break;
+    case 'image/gif': valid = ['GIF87a', 'GIF89a'].includes(bytes.subarray(0, 6).toString()); break;
+    case 'image/webp': valid = bytes.subarray(0, 4).toString() === 'RIFF' && bytes.subarray(8, 12).toString() === 'WEBP'; break;
+    case 'application/pdf': valid = bytes.subarray(0, 5).toString() === '%PDF-'; break;
+    case 'text/plain':
+    case 'text/markdown':
+      try { new TextDecoder('utf-8', { fatal: true }).decode(bytes); valid = !bytes.includes(0); } catch { valid = false; }
+      break;
+  }
+  if (!valid) {
+    await fs.promises.unlink(file.path).catch(() => undefined);
+    throw AppError.badRequest('File content does not match its declared type');
+  }
+}
+
 export async function persistUploadedFile(file: Express.Multer.File): Promise<string> {
+  await validateSignature(file);
   // If Cloudinary credentials are configured, upload to Cloudinary and remove local temp file
   if (env.CLOUDINARY_CLOUD_NAME && env.CLOUDINARY_API_KEY && env.CLOUDINARY_API_SECRET) {
     const timestamp = Math.floor(Date.now() / 1000);

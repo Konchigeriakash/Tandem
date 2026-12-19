@@ -5,12 +5,12 @@ import {
   taskFilterQuerySchema,
   updateTaskSchema,
 } from '@tandem/shared';
-import { authenticate } from '../../middleware/authenticate';
 import { requireRole } from '../../middleware/requireRole';
 import { validate } from '../../middleware/validate';
 import {
   createTaskController,
   deleteAttachmentController,
+  downloadAttachmentController,
   deleteTaskController,
   getTaskController,
   listTasksController,
@@ -22,7 +22,6 @@ import { uploadMiddleware } from './upload';
 
 export const taskRouter = Router();
 
-taskRouter.use(authenticate);
 
 taskRouter.post(
   '/projects/:id/tasks',
@@ -62,6 +61,8 @@ taskRouter.post(
   uploadMiddleware.single('file'),
   uploadAttachmentController,
 );
+
+taskRouter.get('/tasks/:id/attachments/:attachmentId/download', requireRole('viewer', 'task'), downloadAttachmentController);
 
 taskRouter.delete(
   '/tasks/:id/attachments/:attachmentId',

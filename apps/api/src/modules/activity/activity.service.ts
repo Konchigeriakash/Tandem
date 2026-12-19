@@ -1,3 +1,4 @@
+import { AppError } from '../../utils/AppError';
 import type { ActivityDTO, ActivityType, PaginatedResponse, UserSummary } from '@tandem/shared';
 import { decodeCursor, encodeCursor } from '../../utils/pagination';
 import { UserModel } from '../auth/auth.model';
@@ -43,6 +44,7 @@ export async function listProjectActivity(params: {
   const decoded = decodeCursor(params.cursor);
   if (decoded) {
     const cursorDate = new Date(decoded.v);
+    if (Number.isNaN(cursorDate.getTime())) throw AppError.badRequest('Invalid pagination cursor');
     filter.$or = [
       { createdAt: { $lt: cursorDate } },
       { createdAt: cursorDate, _id: { $lt: decoded.id } },

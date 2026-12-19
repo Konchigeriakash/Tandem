@@ -7,6 +7,7 @@ export interface AccessTokenPayload {
   sub: string;
   email: string;
   name: string;
+  exp?: number;
 }
 
 export function signAccessToken(payload: AccessTokenPayload): string {
@@ -17,14 +18,15 @@ export function signAccessToken(payload: AccessTokenPayload): string {
 }
 
 export function verifyAccessToken(token: string): AccessTokenPayload {
-  const decoded = jwt.verify(token, env.JWT_ACCESS_SECRET) as jwt.JwtPayload;
-  if (!decoded || typeof decoded.sub !== 'string' || typeof decoded.email !== 'string') {
+  const decoded = jwt.verify(token, env.JWT_ACCESS_SECRET, { algorithms: ['HS256'] }) as jwt.JwtPayload;
+  if (!decoded || typeof decoded.sub !== 'string' || typeof decoded.email !== 'string' || typeof decoded.exp !== 'number') {
     throw AppError.unauthorized('Invalid access token');
   }
   return {
     sub: decoded.sub,
     email: decoded.email,
     name: typeof decoded.name === 'string' ? decoded.name : '',
+    exp: decoded.exp,
   };
 }
 

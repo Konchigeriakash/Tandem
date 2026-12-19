@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-test('two browser contexts persist cookie auth, join rooms, and sync live', async ({ browser }) => {
+test('two browser contexts persist cookie auth, join rooms, and sync live', async ({ browser }, testInfo) => {
   const ctxA = await browser.newContext();
   const ctxB = await browser.newContext();
 
@@ -33,6 +33,12 @@ test('two browser contexts persist cookie auth, join rooms, and sync live', asyn
   await expect(pageA.getByText('2 viewing')).toBeVisible({ timeout: 10_000 });
   await expect(pageB.getByText('2 viewing')).toBeVisible({ timeout: 10_000 });
 
+  // A second tab using the same account must receive changes from the first tab.
+  const secondTab = await ctxA.newPage();
+  await secondTab.goto(pageA.url());
+  await expect(secondTab.getByRole('heading', { name: 'Web Platform v2' })).toBeVisible({ timeout: 15000 });
+  await expect(secondTab.getByText('2 viewing')).toBeVisible({ timeout: 10000 });
+
   // Create a task in Browser A
   const uniqueTitle = `Live Sync Task ${Date.now()}`;
   const todoColumn = pageA.locator('section[aria-label="To Do"]');
@@ -42,6 +48,15 @@ test('two browser contexts persist cookie auth, join rooms, and sync live', asyn
 
   // Verify Browser B receives the new task automatically via Socket.io without reloading
   await expect(pageB.getByText(uniqueTitle)).toBeVisible({ timeout: 10_000 });
+  await expect(secondTab.getByText(uniqueTitle)).toBeVisible({ timeout: 10_000 });
+
+  const capture = await pageA.screenshot({ path: testInfo.outputPath('board.jpg'), type: 'jpeg', quality: 60, animations: 'disabled' });
+  if (process.env.TANDEM_CAPTURE_SCREENSHOT === 'true') {
+    const encoded = capture.toString('base64');
+    for (let i = 0; i < encoded.length; i += 12000) {
+      console.log(`TANDEM_SCREENSHOT_${i / 12000}:${encoded.slice(i, i + 12000)}`);
+    }
+  }
 
   // Open the new task in Browser A and post a comment mentioning Priya
   await pageA.getByText(uniqueTitle).click();

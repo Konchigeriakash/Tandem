@@ -2,9 +2,11 @@ import cookieParser from 'cookie-parser';
 import cors from 'cors';
 import express from 'express';
 import helmet from 'helmet';
+import mongoose from 'mongoose';
 import pinoHttp from 'pino-http';
 import { env } from './config/env';
 import { logger } from './config/logger';
+import { authenticate } from './middleware/authenticate';
 import { errorHandler } from './middleware/errorHandler';
 import { apiRateLimiter } from './middleware/rateLimit';
 import { activityRouter } from './modules/activity/activity.routes';
@@ -13,14 +15,13 @@ import { commentRouter } from './modules/comments/comment.routes';
 import { notificationRouter } from './modules/notifications/notification.routes';
 import { projectRouter } from './modules/projects/project.routes';
 import { taskRouter } from './modules/tasks/task.routes';
-import { ensureUploadDir } from './modules/tasks/upload';
 import { workspaceRouter } from './modules/workspaces/workspace.routes';
 import { AppError } from './utils/AppError';
 
 export function createApp() {
   const app = express();
 
-  app.set('trust proxy', 1);
+  app.set('trust proxy', env.TRUST_PROXY_HOPS);
 
   app.use(
     helmet({
@@ -42,15 +43,15 @@ export function createApp() {
   app.use(express.json({ limit: '1mb' }));
   app.use(cookieParser());
 
-  app.use('/uploads', express.static(ensureUploadDir()));
-
   app.get('/health', (_req, res) => {
-    res.status(200).json({ ok: true, uptime: process.uptime() });
+    const ready = mongoose.connection.readyState === 1;
+    res.status(ready ? 200 : 503).json({ ok: ready, uptime: process.uptime() });
   });
 
   const apiV1 = express.Router();
   apiV1.use(apiRateLimiter);
   apiV1.use(authRouter);
+  apiV1.use(authenticate);
   apiV1.use(workspaceRouter);
   apiV1.use(projectRouter);
   apiV1.use(taskRouter);

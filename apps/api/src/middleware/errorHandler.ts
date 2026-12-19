@@ -20,6 +20,16 @@ export function errorHandler(
     return;
   }
 
+  if (typeof err === 'object' && err !== null && 'type' in err) {
+    const type = (err as { type?: string }).type;
+    if (type === 'entity.parse.failed' || type === 'entity.too.large') {
+      res.status(type === 'entity.too.large' ? 413 : 400).json({
+        error: { code: 'INVALID_BODY', message: type === 'entity.too.large' ? 'Request is too large' : 'Malformed JSON' },
+      });
+      return;
+    }
+  }
+
   if (err instanceof multer.MulterError) {
     const message =
       err.code === 'LIMIT_FILE_SIZE'

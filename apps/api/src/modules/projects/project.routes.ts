@@ -5,7 +5,6 @@ import {
   moveColumnSchema,
   updateColumnSchema,
 } from '@tandem/shared';
-import { authenticate } from '../../middleware/authenticate';
 import { requireRole } from '../../middleware/requireRole';
 import { validate } from '../../middleware/validate';
 import {
@@ -22,7 +21,6 @@ import {
 
 export const projectRouter = Router();
 
-projectRouter.use(authenticate);
 
 projectRouter.post(
   '/workspaces/:id/projects',

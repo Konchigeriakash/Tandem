@@ -6,7 +6,6 @@ import {
   updateMemberRoleSchema,
 } from '@tandem/shared';
 import { z } from 'zod';
-import { authenticate } from '../../middleware/authenticate';
 import { requireRole } from '../../middleware/requireRole';
 import { validate } from '../../middleware/validate';
 import {
@@ -23,7 +22,6 @@ import {
 
 export const workspaceRouter = Router();
 
-workspaceRouter.use(authenticate);
 
 workspaceRouter.post(
   '/workspaces',

@@ -1,10 +1,13 @@
 import cron from 'node-cron';
 import { env } from '../../config/env';
 import { logger } from '../../config/logger';
+import { NotificationModel } from '../notifications/notification.model';
+import { MembershipModel } from '../workspaces/workspace.model';
 import { createNotification } from '../notifications/notification.service';
 import { TaskModel } from './task.model';
 
 export async function runDueSoonCheck(): Promise<number> {
+  await NotificationModel.init();
   const now = new Date();
   const in24Hours = new Date(now.getTime() + 24 * 60 * 60 * 1000);
 
@@ -16,11 +19,13 @@ export async function runDueSoonCheck(): Promise<number> {
 
   let notified = 0;
   for (const task of dueSoonTasks) {
+    const assignees = await MembershipModel.find({ workspaceId: task.workspaceId, userId: { $in: task.assigneeIds } }).select('userId').lean();
     await Promise.all(
-      task.assigneeIds.map((uid) =>
+      assignees.map(({ userId: uid }) =>
         createNotification({
           userId: uid.toString(),
           type: 'due_soon',
+          dedupeKey: `due:${task._id}:${task.dueDate?.toISOString()}`,
           refs: {
             workspaceId: task.workspaceId.toString(),
             projectId: task.projectId.toString(),
@@ -31,8 +36,8 @@ export async function runDueSoonCheck(): Promise<number> {
         }),
       ),
     );
-    await TaskModel.updateOne({ _id: task._id }, { $set: { dueSoonNotifiedAt: now } });
-    notified += 1;
+    const result = await TaskModel.updateOne({ _id: task._id, dueDate: task.dueDate, completedAt: null, dueSoonNotifiedAt: null }, { $set: { dueSoonNotifiedAt: now } });
+    notified += result.modifiedCount;
   }
 
   return notified;

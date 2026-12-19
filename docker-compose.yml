@@ -1,22 +1,20 @@
+# Local-only disposable workspace; the database and API stay on the Compose network.
 services:
   mongo:
     image: mongo:7
     restart: unless-stopped
-    ports:
-      - "27017:27017"
     volumes:
       - mongo_data:/data/db
     healthcheck:
       test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
-      interval: 10s
+      interval: 5s
       timeout: 5s
-      retries: 5
+      retries: 20
 
   api:
     build:
       context: .
       dockerfile: apps/api/Dockerfile
-    restart: unless-stopped
     depends_on:
       mongo:
         condition: service_healthy
@@ -24,25 +22,42 @@ services:
       NODE_ENV: production
       PORT: 4000
       MONGO_URI: mongodb://mongo:27017/tandem
-      JWT_ACCESS_SECRET: tandem-docker-access-secret-key-change-me
-      JWT_REFRESH_SECRET: tandem-docker-refresh-secret-key-change-me
-      CORS_ORIGINS: http://localhost:3000,http://localhost:5173
+      JWT_ACCESS_SECRET: ${TANDEM_COMPOSE_JWT_SECRET:-}
+      CORS_ORIGINS: http://localhost:${TANDEM_WEB_PORT:-3000},http://127.0.0.1:${TANDEM_WEB_PORT:-3000}
+      TRUST_PROXY_HOPS: 1
       COOKIE_SECURE: "false"
       COOKIE_SAME_SITE: lax
-    ports:
-      - "4000:4000"
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        if [ -z "$${JWT_ACCESS_SECRET:-}" ]; then
+          export JWT_ACCESS_SECRET="$$(node -e "process.stdout.write(require('node:crypto').randomBytes(32).toString('hex'))")"
+        fi
+        node apps/api/dist/scripts/seed.js
+        exec node apps/api/dist/server.js
     volumes:
       - api_uploads:/app/uploads
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
 
   web:
     build:
       context: .
       dockerfile: apps/web/Dockerfile
-    restart: unless-stopped
     depends_on:
-      - api
+      api:
+        condition: service_healthy
     ports:
-      - "3000:80"
+      - "127.0.0.1:${TANDEM_WEB_PORT:-3000}:80"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
 
 volumes:
   mongo_data:

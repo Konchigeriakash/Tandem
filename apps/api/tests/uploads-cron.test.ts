@@ -2,6 +2,7 @@ import request from 'supertest';
 import { describe, expect, it, vi } from 'vitest';
 import { createApp } from '../src/app';
 import { env } from '../src/config/env';
+import { TaskModel } from '../src/modules/tasks/task.model';
 import { runDueSoonCheck } from '../src/modules/tasks/dueSoonJob';
 
 const app = createApp();
@@ -40,7 +41,17 @@ describe('Task Attachments & Due-Soon Cron Job', () => {
       });
     expect(okUpload.status).toBe(201);
     expect(okUpload.body.attachment.filename).toBe('spec.txt');
-    expect(okUpload.body.attachment.url).toMatch(/^\/uploads\//);
+    expect(okUpload.body.attachment.url).toMatch(/^\/api\/v1\/tasks\/.+\/download$/);
+    const url = okUpload.body.attachment.url as string;
+    expect((await request(app).get(url)).status).toBe(401);
+    const outsider = await request(app).post('/api/v1/auth/register').send({ name: 'Outsider', email: 'outsider@acme.com', password: 'Password123!' });
+    expect((await request(app).get(url).set('Authorization', `Bearer ${outsider.body.accessToken}`)).status).toBe(403);
+    const download = await request(app).get(url).set('Authorization', `Bearer ${token}`);
+    expect(download.status).toBe(200);
+    expect(download.headers['content-disposition']).toContain('attachment');
+    expect(download.body.toString()).toBe('hello tandem');
+    const disguised = await request(app).post(`/api/v1/tasks/${taskId}/attachments`).set('Authorization', `Bearer ${token}`).attach('file', Buffer.from('not a png'), { filename: 'fake.png', contentType: 'image/png' });
+    expect(disguised.status).toBe(400);
 
     // Disallowed mime type
     const badUpload = await request(app)
@@ -57,6 +68,22 @@ describe('Task Attachments & Due-Soon Cron Job', () => {
       .delete(`/api/v1/tasks/${taskId}/attachments/${okUpload.body.attachment.id}`)
       .set('Authorization', `Bearer ${token}`);
     expect(delRes.status).toBe(200);
+
+    // Leave one slot, then race two uploads against the database-side capacity predicate.
+    await TaskModel.updateOne({ _id: taskId }, { $set: { attachments: Array.from({ length: 9 }, (_, i) => ({
+      id: `fixture-${i}`, filename: 'fixture.txt', mimeType: 'text/plain', sizeBytes: 1,
+      url: `/uploads/fixture-${i}.txt`, uploadedBy: reg.body.user.id, uploadedAt: new Date(),
+    })) } });
+    const upload = () => request(app).post(`/api/v1/tasks/${taskId}/attachments`)
+      .set('Authorization', `Bearer ${token}`)
+      .attach('file', Buffer.from('race'), { filename: 'race.txt', contentType: 'text/plain' });
+    const results = await Promise.all([upload(), upload()]);
+    expect(results.filter((result) => result.status === 201)).toHaveLength(1);
+    expect(results.filter((result) => [400, 409].includes(result.status))).toHaveLength(1);
+    expect((await TaskModel.findById(taskId))?.attachments).toHaveLength(10);
+    const winning = results.find((result) => result.status === 201)!;
+    await request(app).delete(`/api/v1/tasks/${taskId}/attachments/${winning.body.attachment.id}`)
+      .set('Authorization', `Bearer ${token}`).expect(200);
   });
 
   it('sends due-soon notification once for tasks due within 24 hours', async () => {
@@ -89,8 +116,8 @@ describe('Task Attachments & Due-Soon Cron Job', () => {
         dueDate: in6Hours,
       });
 
-    const firstCount = await runDueSoonCheck();
-    expect(firstCount).toBe(1);
+    const [firstCount, concurrentCount] = await Promise.all([runDueSoonCheck(), runDueSoonCheck()]);
+    expect(firstCount + concurrentCount).toBe(1);
 
     // Idempotent second run does not re-notify
     const secondCount = await runDueSoonCheck();
@@ -145,15 +172,13 @@ describe('Task Attachments & Due-Soon Cron Job', () => {
       const uploadRes = await request(app)
         .post(`/api/v1/tasks/${task.body.task.id}/attachments`)
         .set('Authorization', `Bearer ${token}`)
-        .attach('file', Buffer.from([0x89, 0x50, 0x4e, 0x47]), {
+        .attach('file', Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), {
           filename: 'spec.png',
           contentType: 'image/png',
         });
 
       expect(uploadRes.status).toBe(201);
-      expect(uploadRes.body.attachment.url).toBe(
-        'https://res.cloudinary.com/demo/image/upload/v1/spec.png',
-      );
+      expect(uploadRes.body.attachment.url).toMatch(/^\/api\/v1\/tasks\/.+\/download$/);
       expect(fetchSpy).toHaveBeenCalledTimes(1);
     } finally {
       env.CLOUDINARY_CLOUD_NAME = prevName;

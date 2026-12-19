@@ -11,12 +11,9 @@ const envSchema = z.object({
     .string()
     .min(16)
     .default('dev-access-secret-key-please-change-in-prod-12345'),
-  JWT_REFRESH_SECRET: z
-    .string()
-    .min(16)
-    .default('dev-refresh-secret-key-please-change-in-prod-12345'),
   JWT_ACCESS_EXPIRES_IN: z.string().default('15m'),
   JWT_REFRESH_EXPIRES_DAYS: z.coerce.number().int().min(1).max(90).default(7),
+  TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(0),
   CORS_ORIGINS: z.string().default('http://localhost:5173,http://localhost:3000'),
   COOKIE_SECURE: z
     .string()
@@ -30,6 +27,14 @@ const envSchema = z.object({
   CLOUDINARY_CLOUD_NAME: z.string().optional().default(''),
   CLOUDINARY_API_KEY: z.string().optional().default(''),
   CLOUDINARY_API_SECRET: z.string().optional().default(''),
+}).superRefine((data, ctx) => {
+  if (data.NODE_ENV === 'production' &&
+      (data.JWT_ACCESS_SECRET.length < 32 || /(?:change-me|change-in-prod|docker-access-secret)/i.test(data.JWT_ACCESS_SECRET))) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['JWT_ACCESS_SECRET'], message: 'Production requires a unique random signing key of at least 32 characters' });
+  }
+  if (data.COOKIE_SAME_SITE === 'none' && !data.COOKIE_SECURE) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['COOKIE_SECURE'], message: 'SameSite=None requires a Secure cookie' });
+  }
 });
 
 const parsed = envSchema.safeParse(process.env);

@@ -24,7 +24,7 @@ import { UserModel } from '../auth/auth.model';
 import { CommentModel } from '../comments/comment.model';
 import { createNotification } from '../notifications/notification.service';
 import { ColumnModel, ProjectModel } from '../projects/project.model';
-import { toTaskCardDTO } from '../projects/project.service';
+import { toTaskCardDTO } from './task.dto';
 import { MembershipModel } from '../workspaces/workspace.model';
 import { TaskModel, type TaskDocument } from './task.model';
 import { persistUploadedFile } from './upload';
@@ -73,7 +73,7 @@ export async function toTaskDetailDTO(t: TaskDocument): Promise<TaskDetailDTO> {
       filename: a.filename,
       mimeType: a.mimeType,
       sizeBytes: a.sizeBytes,
-      url: a.url,
+      url: attachmentDownloadUrl(t._id.toString(), a.id),
       uploadedBy: a.uploadedBy.toString(),
       uploadedAt: a.uploadedAt.toISOString(),
     })),
@@ -463,17 +463,61 @@ export async function listFilteredTasks(params: {
   };
 }
 
+function attachmentDownloadUrl(taskId: string, attachmentId: string): string {
+  return `/api/v1/tasks/${taskId}/attachments/${attachmentId}/download`;
+}
+
+export async function getAttachmentDownload(taskId: string, attachmentId: string) {
+  const task = await TaskModel.findById(taskId).select('attachments').lean();
+  const attachment = task?.attachments.find((item) => item.id === attachmentId);
+  if (!attachment) throw AppError.notFound('Attachment not found');
+
+  let bytes: Buffer;
+  if (attachment.url.startsWith('/uploads/')) {
+    const filename = path.basename(attachment.url);
+    try {
+      bytes = await fs.promises.readFile(path.resolve(process.cwd(), env.UPLOAD_DIR, filename));
+    } catch {
+      throw AppError.notFound('Attachment file not found');
+    }
+  } else {
+    const url = new URL(attachment.url);
+    if (url.protocol !== 'https:' || url.hostname !== 'res.cloudinary.com' || url.username || url.password || url.port) {
+      throw AppError.notFound('Attachment file not found');
+    }
+    const response = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(10000) });
+    if (!response.ok || !response.body) throw AppError.notFound('Attachment file not found');
+    const reader = response.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let size = 0;
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        size += value.length;
+        if (size > env.MAX_ATTACHMENT_BYTES) throw AppError.badRequest('Attachment exceeds size limit');
+        chunks.push(value);
+      }
+      bytes = Buffer.concat(chunks);
+    } finally {
+      await reader.cancel();
+    }
+  }
+  return { filename: attachment.filename, bytes };
+}
+
 export async function addTaskAttachment(
   taskId: string,
   actorId: string,
   file: Express.Multer.File,
 ): Promise<AttachmentDTO> {
-  const task = await TaskModel.findById(taskId);
-  if (!task) {
+  const existing = await TaskModel.findById(taskId).select('attachments');
+  if (!existing) {
+    await fs.promises.unlink(file.path).catch(() => undefined);
     throw AppError.notFound('Task not found');
   }
 
-  if (task.attachments.length >= MAX_ATTACHMENTS_PER_TASK) {
+  if (existing.attachments.length >= MAX_ATTACHMENTS_PER_TASK) {
     await fs.promises.unlink(file.path).catch(() => undefined);
     throw AppError.badRequest(`Maximum of ${MAX_ATTACHMENTS_PER_TASK} attachments per task reached`);
   }
@@ -482,24 +526,27 @@ export async function addTaskAttachment(
   const attachmentId = crypto.randomUUID();
   const uploadedAt = new Date();
 
-  task.attachments.push({
-    id: attachmentId,
-    filename: file.originalname,
-    mimeType: file.mimetype,
-    sizeBytes: file.size,
-    url,
-    uploadedBy: actorId as unknown as typeof task.reporterId,
-    uploadedAt,
-  });
-  task.version += 1;
-  await task.save();
+  const task = await TaskModel.findOneAndUpdate(
+    { _id: taskId, [`attachments.${MAX_ATTACHMENTS_PER_TASK - 1}`]: { $exists: false } },
+    {
+      $push: { attachments: { id: attachmentId, filename: file.originalname, mimeType: file.mimetype,
+        sizeBytes: file.size, url, uploadedBy: actorId, uploadedAt } },
+      $inc: { version: 1 },
+      $set: { lastEditedById: actorId },
+    },
+    { new: true },
+  );
+  if (!task) {
+    if (url.startsWith('/uploads/')) await fs.promises.unlink(file.path).catch(() => undefined);
+    throw AppError.conflict('Attachment limit reached or task no longer exists');
+  }
 
   const dto: AttachmentDTO = {
     id: attachmentId,
     filename: file.originalname,
     mimeType: file.mimetype,
     sizeBytes: file.size,
-    url,
+    url: attachmentDownloadUrl(taskId, attachmentId),
     uploadedBy: actorId,
     uploadedAt: uploadedAt.toISOString(),
   };
@@ -527,19 +574,15 @@ export async function deleteTaskAttachment(
   attachmentId: string,
   actorId: string,
 ): Promise<void> {
+  const previous = await TaskModel.findOneAndUpdate(
+    { _id: taskId, 'attachments.id': attachmentId },
+    { $pull: { attachments: { id: attachmentId } }, $inc: { version: 1 }, $set: { lastEditedById: actorId } },
+    { new: false },
+  );
+  const removed = previous?.attachments.find((item) => item.id === attachmentId);
+  if (!previous || !removed) throw AppError.notFound('Attachment not found');
   const task = await TaskModel.findById(taskId);
-  if (!task) {
-    throw AppError.notFound('Task not found');
-  }
-
-  const idx = task.attachments.findIndex((a) => a.id === attachmentId);
-  if (idx === -1) {
-    throw AppError.notFound('Attachment not found');
-  }
-
-  const [removed] = task.attachments.splice(idx, 1);
-  task.version += 1;
-  await task.save();
+  if (!task) return;
 
   if (removed.url.startsWith('/uploads/')) {
     const filename = path.basename(removed.url);

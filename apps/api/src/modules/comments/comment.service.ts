@@ -119,6 +119,7 @@ export async function listTaskComments(params: {
   const decoded = decodeCursor(params.cursor);
   if (decoded) {
     const cursorDate = new Date(decoded.v);
+    if (Number.isNaN(cursorDate.getTime())) throw AppError.badRequest('Invalid pagination cursor');
     filter.$or = [
       { createdAt: { $gt: cursorDate } },
       { createdAt: cursorDate, _id: { $gt: decoded.id } },
