@@ -4,9 +4,13 @@
 
 A full-stack TypeScript application for teams to organize work, collaborate on Kanban boards and track project progress. Tandem focuses on keeping multiple active browser sessions synchronized while enforcing workspace permissions and protecting concurrent edits.
 
-**[Architecture](docs/architecture.md) · [Architecture decisions](docs/decisions.md) · [API tests](apps/api/tests) · [Browser test](apps/web/e2e/live-sync.spec.ts)**
+**[Architecture](docs/architecture.md) · [Design decisions](docs/DESIGN_DECISIONS.md) · [Performance](docs/PERFORMANCE.md) · [Scaling](docs/SCALING.md) · [Interview prep](docs/INTERVIEW_PREP.md)**
+
+[Deployment guide](docs/DEPLOYMENT.md) · [API tests](apps/api/tests) · [Browser test](apps/web/e2e/live-sync.spec.ts)
 
 ## Features
+
+- Authorized attachment downloads, concurrency-safe attachment capacity and idempotent due-soon notifications.
 
 - Drag-and-drop boards, task details, assignments, priorities, checklists and attachments.
 - Live board updates, viewer presence, comments, @mentions and notifications over Socket.IO.
@@ -17,14 +21,14 @@ A full-stack TypeScript application for teams to organize work, collaborate on K
 
 ## Stack
 
-| Layer | Technology |
-| --- | --- |
-| Web | React 19, TypeScript, Vite, TanStack Query, dnd-kit, Zustand, Tailwind CSS |
-| API | Node.js 22, Express, TypeScript, Zod, Mongoose |
-| Database | MongoDB 7 |
-| Real-time | Socket.IO |
-| Verification | Vitest, Supertest, React Testing Library, Playwright, GitHub Actions |
-| Development | npm workspaces, Docker Compose |
+| Layer | Technology | Why |
+| --- | --- | --- |
+| Web | React, TypeScript, Vite, TanStack Query, dnd-kit, Zustand, Tailwind | Interactive board, optimistic server-state updates and lightweight local UI state |
+| API | Node.js, Express, TypeScript, Zod, Mongoose | Shared validated contracts and a small, layered REST service |
+| Database | MongoDB 7 | Bounded task arrays, indexed cursor reads and single-document conditional writes |
+| Real-time | Socket.IO | Authorized rooms, presence and committed event delivery |
+| Verification | Vitest, Supertest, Playwright, GitHub Actions | API integration, frontend behavior and real multi-browser collaboration |
+| Development | npm workspaces, Docker Compose | Shared types and repeatable local environment |
 
 ## Architecture
 
@@ -56,11 +60,10 @@ cd Tandem
 ### Option 1 — Docker Compose
 
 ```bash
-docker compose up --build -d
-docker compose exec api node apps/api/dist/scripts/seed.js
+docker compose up --build --wait
 ```
 
-Open [http://localhost:3000](http://localhost:3000). The API health endpoint is [http://localhost:4000/health](http://localhost:4000/health).
+Open [http://localhost:3000](http://localhost:3000). The API readiness endpoint is [http://localhost:3000/health](http://localhost:3000/health). The seeded workspace and demo accounts are created automatically.
 
 ### Option 2 — Node.js 22 and MongoDB
 
@@ -89,12 +92,15 @@ The [Playwright scenario](apps/web/e2e/live-sync.spec.ts) demonstrates cookie se
 ## Verification
 
 ```bash
+npm ci
+npm run build --workspace=@tandem/shared
 npm run lint
+npm run typecheck
 npm test
 npm run build
 ```
 
-GitHub Actions runs these checks on Node.js 22. The [recorded CI run](https://github.com/Konchigeriakash/Tandem/actions/runs/50382819592) passed all 19 tests (16 API and 3 web), lint, and the production build. The repository includes integration tests for authentication, cross-workspace authorization, concurrent task edits, realtime events, uploads and scheduled notifications, plus frontend tests for optimistic board updates.
+GitHub Actions runs lint, type checks, API/web tests, production builds, the Chromium two-browser test and a separate Docker Compose smoke test. See the latest CI run linked by the badge above.
 
 To run the independent browser test, stop any local dev servers on ports 4000 and 5173, then:
 
@@ -103,7 +109,25 @@ npx playwright install chromium
 npm run test:e2e --workspace=@tandem/web
 ```
 
-The [technical architecture](docs/architecture.md) includes the earlier recorded local coverage and latency measurements, along with the benchmark command. These are development measurements, not production service guarantees.
+The [performance report](docs/PERFORMANCE.md) records the measured MongoDB task-pagination optimization and reproduction command. The [technical architecture](docs/architecture.md) includes historical development snapshots.
+
+## API overview
+
+All endpoints are under `/api/v1`.
+
+| Method | Route | Purpose |
+| --- | --- | --- |
+| POST | /auth/register, /auth/login, /auth/refresh, /auth/logout | Account and browser session |
+| GET, POST | /workspaces | List or create workspaces |
+| GET, POST | /workspaces/:id/projects | List or create projects |
+| GET | /projects/:id/board, /projects/:id/stats | Board and analytics |
+| POST | /projects/:id/tasks | Create task |
+| GET | /tasks | Cursor-paginated filtered tasks |
+| GET, PATCH, DELETE | /tasks/:id | Task detail, versioned edits, deletion |
+| PATCH | /tasks/:id/move | Fractional ordering |
+| GET | /tasks/:id/attachments/:attachmentId/download | Authorized attachment download |
+| GET, POST | /tasks/:id/comments | Comments and mentions |
+| GET | /notifications | Inbox |
 
 ## Repository layout
 
@@ -115,4 +139,4 @@ docs/             Architecture documentation and decision records
 docker-compose.yml
 ```
 
-The local starter setup is designed for a single API instance. A public deployment would require unique secrets, HTTPS, appropriate cookie configuration, a protected database and a scaling strategy for presence.
+The starter setup targets one API instance. [Deployment instructions](docs/DEPLOYMENT.md) describe an isolated free-tier portfolio environment. A hosted demo URL is pending provisioning.

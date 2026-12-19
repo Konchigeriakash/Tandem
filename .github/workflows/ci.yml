@@ -43,7 +43,16 @@ jobs:
         run: npx playwright install --with-deps chromium
 
       - name: Browser integration test
-        run: npm run test:e2e --workspace=@tandem/web
+        run: |
+          if [ ! -f docs/images/board.jpg ]; then export TANDEM_CAPTURE_SCREENSHOT=true; fi
+          npm run test:e2e --workspace=@tandem/web
+      - name: Upload browser screenshot
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tandem-board
+          path: apps/web/test-results/**/board.jpg
+          if-no-files-found: error
 
   compose-smoke:
     runs-on: ubuntu-latest

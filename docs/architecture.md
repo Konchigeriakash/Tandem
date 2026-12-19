@@ -34,7 +34,7 @@ flowchart LR
     SVC["Domain Services (Task, Column, Comment, Stats)"]
     IO["Socket.io Server (JWT Handshake & Rooms)"]
     CRON["node-cron (Due-Soon Notifier)"]
-    STOR["Uploads (Local /uploads or Cloudinary)"]
+    STOR["Authorized attachment download/storage"]
     MW --> SVC
     SVC --> IO
     SVC --> STOR
@@ -53,7 +53,7 @@ flowchart LR
 
 ## 2. Authentication & Refresh Token Reuse Detection
 
-Access tokens (`15m`) stay in memory only. Refresh tokens (`7d`) live in `httpOnly`, `SameSite` cookies, stored SHA-256 hashed with a `familyId`, and rotated on every refresh. Replaying an already-rotated token revokes the entire token family.
+Access tokens (`15m`) stay in memory only. Refresh tokens (`7d`) live in `httpOnly`, `SameSite` cookies, stored SHA-256 hashed with a `familyId`, and rotated on every refresh. Replaying an already-rotated token persists a family revocation record, including concurrent successors.
 
 ```mermaid
 sequenceDiagram
