@@ -11,7 +11,6 @@ import {
   type ProjectDTO,
   type ProjectStatsDTO,
   type Role,
-  type TaskCardDTO,
   type UpdateColumnInput,
 } from '@tandem/shared';
 import { emitToProject } from '../../realtime/emitters';
@@ -20,7 +19,8 @@ import { computePositionBetween } from '../../utils/ordering';
 import { recordActivity } from '../activity/activity.service';
 import { CommentModel } from '../comments/comment.model';
 import { ActivityModel } from '../activity/activity.model';
-import { TaskModel, type TaskDocument } from '../tasks/task.model';
+import { TaskModel } from '../tasks/task.model';
+import { toTaskCardDTO } from '../tasks/task.dto';
 import { listWorkspaceMembers } from '../workspaces/workspace.service';
 import { ColumnModel, ProjectModel, type ColumnDocument, type ProjectDocument } from './project.model';
 
@@ -45,30 +45,6 @@ export function toColumnDTO(c: ColumnDocument): ColumnDTO {
     position: c.position,
     category: c.category,
     wipLimit: c.wipLimit ?? null,
-  };
-}
-
-export function toTaskCardDTO(t: TaskDocument): TaskCardDTO {
-  return {
-    id: t._id.toString(),
-    projectId: t.projectId.toString(),
-    columnId: t.columnId.toString(),
-    number: t.number,
-    key: t.key,
-    title: t.title,
-    assigneeIds: t.assigneeIds.map((id) => id.toString()),
-    reporterId: t.reporterId.toString(),
-    priority: t.priority,
-    labels: t.labels.map((l) => ({ name: l.name, color: l.color })),
-    dueDate: t.dueDate ? t.dueDate.toISOString() : null,
-    position: t.position,
-    version: t.version,
-    completedAt: t.completedAt ? t.completedAt.toISOString() : null,
-    checklistCount: t.checklist.length,
-    checklistCompletedCount: t.checklist.filter((c) => c.completed).length,
-    attachmentCount: t.attachments.length,
-    createdAt: t.createdAt.toISOString(),
-    updatedAt: t.updatedAt.toISOString(),
   };
 }
 

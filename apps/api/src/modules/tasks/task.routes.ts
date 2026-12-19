@@ -5,7 +5,6 @@ import {
   taskFilterQuerySchema,
   updateTaskSchema,
 } from '@tandem/shared';
-import { authenticate } from '../../middleware/authenticate';
 import { requireRole } from '../../middleware/requireRole';
 import { validate } from '../../middleware/validate';
 import {
@@ -22,7 +21,6 @@ import { uploadMiddleware } from './upload';
 
 export const taskRouter = Router();
 
-taskRouter.use(authenticate);
 
 taskRouter.post(
   '/projects/:id/tasks',

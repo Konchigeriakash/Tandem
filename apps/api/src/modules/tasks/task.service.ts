@@ -24,7 +24,7 @@ import { UserModel } from '../auth/auth.model';
 import { CommentModel } from '../comments/comment.model';
 import { createNotification } from '../notifications/notification.service';
 import { ColumnModel, ProjectModel } from '../projects/project.model';
-import { toTaskCardDTO } from '../projects/project.service';
+import { toTaskCardDTO } from './task.dto';
 import { MembershipModel } from '../workspaces/workspace.model';
 import { TaskModel, type TaskDocument } from './task.model';
 import { persistUploadedFile } from './upload';

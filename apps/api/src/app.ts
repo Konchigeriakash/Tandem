@@ -5,6 +5,7 @@ import helmet from 'helmet';
 import pinoHttp from 'pino-http';
 import { env } from './config/env';
 import { logger } from './config/logger';
+import { authenticate } from './middleware/authenticate';
 import { errorHandler } from './middleware/errorHandler';
 import { apiRateLimiter } from './middleware/rateLimit';
 import { activityRouter } from './modules/activity/activity.routes';
@@ -51,6 +52,7 @@ export function createApp() {
   const apiV1 = express.Router();
   apiV1.use(apiRateLimiter);
   apiV1.use(authRouter);
+  apiV1.use(authenticate);
   apiV1.use(workspaceRouter);
   apiV1.use(projectRouter);
   apiV1.use(taskRouter);
