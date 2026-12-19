@@ -14,10 +14,16 @@ A full-stack TypeScript application for teams to organize work, collaborate on K
 
 Captured from the [passing browser test](https://github.com/Konchigeriakash/Tandem/actions/runs/50439370667) using seeded fictional workspace data.
 
+## Engineering highlights
+
+- Optimistic concurrency with version checks, fractional ordering and authorized Socket.IO rooms.
+- Rotating refresh tokens, multi-tenant role enforcement and concurrency-safe attachment capacity.
+- **7.9× faster** median task pagination (31.425 → 3.966 ms) on 20,000 synthetic tasks, with 51 documents examined instead of 20,000. [Benchmark methodology](docs/PERFORMANCE.md).
+- API and web tests, a two-browser collaboration test and Docker Compose smoke verification.
+
 ## Features
 
-- Authorized attachment downloads, concurrency-safe attachment capacity and idempotent due-soon notifications.
-
+- Authorized attachment downloads and idempotent due-soon notifications.
 - Drag-and-drop boards, task details, assignments, priorities, checklists and attachments.
 - Live board updates, viewer presence, comments, @mentions and notifications over Socket.IO.
 - Multi-tenant workspaces with owner, admin, member and viewer permissions.
@@ -115,7 +121,7 @@ npx playwright install chromium
 npm run test:e2e --workspace=@tandem/web
 ```
 
-The [performance report](docs/PERFORMANCE.md) records the measured MongoDB task-pagination optimization and reproduction command. The [technical architecture](docs/architecture.md) includes historical development snapshots.
+The [performance report](docs/PERFORMANCE.md) records the compound MongoDB index, actual query explain statistics and reproduction command. The [technical architecture](docs/architecture.md) includes historical development snapshots.
 
 ## API overview
 
