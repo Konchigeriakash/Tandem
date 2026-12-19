@@ -58,6 +58,41 @@ async function setupProject() {
 }
 
 describe('Fractional Ordering, Optimistic Concurrency, Mentions, Filtering & Stats', () => {
+  it('preserves board card summaries and stable task pagination', async () => {
+    const ctx = await setupProject();
+    const first = await request(app)
+      .post(`/api/v1/projects/${ctx.projectId}/tasks`)
+      .set('Authorization', `Bearer ${ctx.tokenA}`)
+      .send({
+        columnId: ctx.todoColId,
+        title: 'First fixture',
+        description: 'Private detail field',
+        checklist: [{ id: 'one', text: 'Ready', completed: true }, { id: 'two', text: 'Waiting', completed: false }],
+      });
+    expect(first.status).toBe(201);
+    const second = await request(app)
+      .post(`/api/v1/projects/${ctx.projectId}/tasks`)
+      .set('Authorization', `Bearer ${ctx.tokenA}`)
+      .send({ columnId: ctx.todoColId, title: 'Second fixture' });
+    expect(second.status).toBe(201);
+    const board = await request(app)
+      .get(`/api/v1/projects/${ctx.projectId}/board`)
+      .set('Authorization', `Bearer ${ctx.tokenB}`);
+    expect(board.status).toBe(200);
+    expect(board.body.tasks[0]).toMatchObject({ id: first.body.task.id, checklistCount: 2, checklistCompletedCount: 1, attachmentCount: 0 });
+    expect(board.body.tasks[0]).not.toHaveProperty('description');
+    const page1 = await request(app)
+      .get(`/api/v1/tasks?projectId=${ctx.projectId}&limit=1`)
+      .set('Authorization', `Bearer ${ctx.tokenA}`);
+    expect(page1.body.items[0].id).toBe(first.body.task.id);
+    expect(page1.body.nextCursor).toBeTruthy();
+    const page2 = await request(app)
+      .get(`/api/v1/tasks?projectId=${ctx.projectId}&limit=1&cursor=${page1.body.nextCursor}`)
+      .set('Authorization', `Bearer ${ctx.tokenA}`);
+    expect(page2.body.items[0].id).toBe(second.body.task.id);
+    expect(page2.body.nextCursor).toBeNull();
+  });
+
   it('computes fractional positions for top, middle, and bottom moves without renumbering', async () => {
     const ctx = await setupProject();
 
