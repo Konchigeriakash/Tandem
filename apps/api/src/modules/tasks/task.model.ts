@@ -103,6 +103,8 @@ const taskSchema = new Schema<TaskDocument>(
 );
 
 taskSchema.index({ projectId: 1, columnId: 1, position: 1 });
+// Supports project-wide ordered board reads and cursor pages without a blocking sort.
+taskSchema.index({ projectId: 1, position: 1, _id: 1 });
 taskSchema.index({ projectId: 1, assigneeIds: 1 });
 taskSchema.index({ projectId: 1, dueDate: 1 });
 taskSchema.index({ title: 'text', description: 'text' });

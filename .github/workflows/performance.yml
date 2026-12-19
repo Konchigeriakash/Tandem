@@ -18,7 +18,17 @@ jobs:
         with:
           node-version: '22'
           cache: npm
+      - uses: actions/checkout@v4
+        with:
+          ref: 5dbb68a46e50a0c1f5ec92a8d465f33014938539
+          path: benchmark-baseline
+      - name: Install baseline dependencies
+        working-directory: benchmark-baseline
+        run: npm ci && npm run build --workspace=@tandem/shared
+      - name: Baseline task pagination
+        working-directory: benchmark-baseline
+        run: NODE_ENV=test npx tsx apps/api/src/scripts/benchmarkTaskPagination.ts
       - run: npm ci
       - run: npm run build --workspace=@tandem/shared
-      - name: Baseline task pagination
+      - name: Candidate task pagination
         run: NODE_ENV=test npx tsx apps/api/src/scripts/benchmarkTaskPagination.ts
